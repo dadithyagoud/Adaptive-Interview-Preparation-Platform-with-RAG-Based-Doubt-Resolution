@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { companies } from '../mockData/companies';
+import { inferSubjectFromTopicId } from '../mockData/curriculumRegistry';
+
+const DEFAULT_WEAK_TOPICS = { os: [], dbms: [], cn: [], oops: [] };
 
 const ProgressContext = createContext();
 
@@ -21,7 +24,12 @@ export const ProgressProvider = ({ children }) => {
 
   const [weakTopicIds, setWeakTopicIds] = useState(() => {
     const saved = localStorage.getItem('mockWeakTopicIds');
-    return saved ? JSON.parse(saved) : { os: [] };
+    if (!saved) return { ...DEFAULT_WEAK_TOPICS };
+    try {
+      return { ...DEFAULT_WEAK_TOPICS, ...JSON.parse(saved) };
+    } catch {
+      return { ...DEFAULT_WEAK_TOPICS };
+    }
   });
 
   const [assessmentHistory, setAssessmentHistory] = useState(() => {
@@ -94,7 +102,8 @@ export const ProgressProvider = ({ children }) => {
     }));
   };
 
-  const toggleTopic = (topicId) => {
+  const toggleTopic = (topicId, subjectId = null) => {
+    const resolvedSubject = subjectId || inferSubjectFromTopicId(topicId);
     setCompletedTopics(prev => {
       const isCompleted = prev[topicId];
       if (isCompleted) {
@@ -102,7 +111,7 @@ export const ProgressProvider = ({ children }) => {
         delete newState[topicId];
         return newState;
       } else {
-        removeWeakTopic('os', topicId);
+        removeWeakTopic(resolvedSubject, topicId);
         return { ...prev, [topicId]: true };
       }
     });
@@ -164,7 +173,7 @@ export const ProgressProvider = ({ children }) => {
   const resetProgress = () => {
     setLevels({ os: null, dbms: null, cn: null, oops: null });
     setCompletedTopics({});
-    setWeakTopicIds({ os: [] });
+    setWeakTopicIds({ ...DEFAULT_WEAK_TOPICS });
     setAssessmentHistory([]);
     localStorage.removeItem('mockLevels');
     localStorage.removeItem('mockCompletedTopics');

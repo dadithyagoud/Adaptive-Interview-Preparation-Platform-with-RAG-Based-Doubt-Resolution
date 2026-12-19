@@ -80,6 +80,7 @@ public class AssessmentResultResponse {
         private boolean correct;
         private String explanation;
         private String sourceCitation;
+        private String sourceId;
         private String topic;
         private String topicId;
 
@@ -168,6 +169,14 @@ public class AssessmentResultResponse {
 
         public void setSourceCitation(String sourceCitation) {
             this.sourceCitation = sourceCitation;
+        }
+
+        public String getSourceId() {
+            return sourceId;
+        }
+
+        public void setSourceId(String sourceId) {
+            this.sourceId = sourceId;
         }
 
         public String getTopic() {

@@ -32,6 +32,9 @@ public class Topic {
 
     private int sortOrder = 0;
 
+    @Column(length = 64)
+    private String sourceId;
+
     public Topic() {}
 
     public Topic(String id, String subjectId, String levelTier, String title, String overview, int durationMinutes, int sortOrder) {
@@ -126,5 +129,13 @@ public class Topic {
 
     public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
+    }
+
+    public String getSourceId() {
+        return sourceId;
+    }
+
+    public void setSourceId(String sourceId) {
+        this.sourceId = sourceId;
     }
 }

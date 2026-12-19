@@ -46,6 +46,12 @@ public class Question {
     @Column(length = 200)
     private String sourceCitation;
 
+    @Column(length = 64)
+    private String sourceId;
+
+    @Column(length = 80, unique = true)
+    private String seedKey;
+
     public Question() {}
 
     public Question(String subjectId, String topic, String difficulty, String questionText,
@@ -173,5 +179,21 @@ public class Question {
 
     public void setSourceCitation(String sourceCitation) {
         this.sourceCitation = sourceCitation;
+    }
+
+    public String getSourceId() {
+        return sourceId;
+    }
+
+    public void setSourceId(String sourceId) {
+        this.sourceId = sourceId;
+    }
+
+    public String getSeedKey() {
+        return seedKey;
+    }
+
+    public void setSeedKey(String seedKey) {
+        this.seedKey = seedKey;
     }
 }

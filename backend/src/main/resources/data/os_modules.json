@@ -2,225 +2,281 @@
   {
     "id": "os-mod-1",
     "title": "Operating System Basics & Architecture",
-    "overview": "Fundamental roles of an OS: resource manager, hardware abstraction layer, dual-mode execution (user vs kernel mode), monolithic vs microkernel architectures.",
-    "diagram": "[User Applications] -> [System Call API (POSIX/Win32)] -> [Dual-Mode Switch (Mode Bit: 1->0)] -> [Kernel Space] -> [Hardware]",
+    "levelTier": "beginner",
+    "durationMinutes": 12,
+    "sourceId": "ostep",
+    "overview": "Core responsibilities of an OS (resource manager and hardware abstraction), user mode vs kernel mode privilege separation, interrupts vs traps, and monolithic vs microkernel vs hybrid architectures.",
+    "diagram": "[User Applications] -> [Standard Library / POSIX API] -> [Mode Switch: User -> Kernel] -> [Kernel Subsystems: Process, Memory, VFS, I/O] -> [Hardware]",
     "keyPoints": [
-      "Dual-mode execution uses a hardware mode bit (0 = kernel mode, 1 = user mode) to protect hardware from unauthorized user tampering.",
-      "Monolithic kernels (Linux) run all OS services in kernel address space for maximum execution speed.",
-      "Microkernels (Mach, QNX) keep only minimal primitives (IPC, basic scheduling, virtual memory) in kernel space, running file systems and device drivers as user-space servers for fault isolation."
+      "Dual-mode execution isolates untrusted applications (user mode) from privileged hardware operations (kernel mode) so one buggy app cannot crash the machine.",
+      "A hardware timer interrupt guarantees the OS regains CPU control even if a user program enters an infinite loop.",
+      "Monolithic kernels (Linux) run core subsystems in kernel space for speed; microkernels (QNX, seL4) isolate drivers in user space for fault containment at the cost of extra IPC."
     ]
   },
   {
     "id": "os-mod-2",
-    "title": "System Calls",
-    "overview": "The programmatic interface between user processes and hardware services. Software traps, interrupt vector table (IVT), context switching from ring 3 to ring 0.",
-    "diagram": "[User Call: read()] -> [Set Syscall Register %eax] -> [Software Trap: int 0x80 / syscall] -> [Switch Ring 3 to Ring 0] -> [IVT Lookup] -> [Kernel sys_read()] -> [iret to Ring 3]",
+    "title": "System Calls & Process API",
+    "levelTier": "beginner",
+    "durationMinutes": 15,
+    "sourceId": "linux-man-pages",
+    "overview": "How user-space programs request kernel services safely, library wrappers vs raw syscalls (printf vs write), process creation with fork() and exec(), waitpid() reaping, Copy-on-Write (COW), and mmap().",
+    "diagram": "[User App: fork() / read()] -> [libc Wrapper] -> [Syscall Trap (User -> Kernel)] -> [Kernel Handler] -> [Return to User Space]",
     "keyPoints": [
-      "A system call generates a software interrupt (trap) causing the CPU mode bit to flip from user (1) to kernel (0).",
-      "Parameters are passed via hardware CPU registers (%rdi, %rsi, %rdx on x86_64) or on the kernel stack for large structures.",
-      "Common POSIX calls: fork() (process clone), execve() (program loader), waitpid() (reap child), pipe() (unidirectional IPC), mmap() (memory-mapped files)."
+      "Buffered library calls like printf() batch data in user space before calling write() to avoid expensive user-kernel mode transitions on every byte.",
+      "fork() duplicates the process and returns 0 to the child and the child's PID to the parent; exec() replaces the current address space with a new program.",
+      "Copy-on-Write (COW) lets parent and child share physical pages read-only after fork(), copying a page only when either process writes to it."
     ]
   },
   {
     "id": "os-mod-3",
     "title": "Processes & Process States",
-    "overview": "Process definition (active program with memory address space), 5-state process lifecycle (New, Ready, Running, Waiting/Blocked, Terminated), and 7-state models with suspension.",
-    "diagram": "[New] -> (Admitted) -> [Ready] <--(Interrupt)-- [Running] -> (Exit) -> [Terminated]\n                           ^                        |\n                           |--- (I/O Done) <-- [Waiting (I/O)]",
+    "levelTier": "beginner",
+    "durationMinutes": 12,
+    "sourceId": "silberschatz-osc-10e",
+    "overview": "Program vs process, virtual memory layout (Text, Data, BSS, Heap, Stack), the 5-state lifecycle (New, Ready, Running, Waiting/Blocked, Terminated), Zombie vs Orphan processes, and Linux process states.",
+    "diagram": "[New] -> (Admitted) -> [Ready] <--(Timer Preemption)-- [Running] -> (Exit) -> [Terminated]\n                         ^                               |\n                         |---- (I/O or Event Ready) -- [Waiting/Blocked]",
     "keyPoints": [
-      "A process transitions from Running to Waiting when it voluntarily initiates blocking operations like disk I/O, network read, or sem_wait().",
-      "An interrupt (timer quantum expiry or hardware device) moves a process from Running directly back to Ready.",
-      "A Zombie process has terminated execution via exit() but its entry remains in the process table because the parent hasn't reaped it via wait().",
-      "An Orphan process has its parent terminated prematurely; it is automatically adopted by init / systemd (PID 1)."
+      "Running -> Waiting is voluntary (blocking on disk/network I/O or a lock), whereas Running -> Ready is involuntary (timer quantum expiry or higher-priority preemption).",
+      "A Zombie process has exited but keeps a process table entry until its parent calls wait()/waitpid(); kill -9 cannot kill an already-dead zombie.",
+      "An Orphan process is still running after its parent dies and is automatically adopted by PID 1 (init/systemd), which reaps it when it exits."
     ]
   },
   {
     "id": "os-mod-4",
     "title": "Process Control Block (PCB) & Context Switching",
-    "overview": "Data structure maintaining process state, hardware registers, Program Counter (PC), stack pointer, open file descriptors, and scheduling metadata.",
-    "diagram": "[Process Control Block (PCB)]:\n├── Process ID (PID) & Parent PID (PPID)\n├── Process State (Ready, Running, Blocked)\n├── Program Counter (PC) & CPU Registers (RAX, RSP, etc.)\n├── Memory Limits (Base/Limit registers or Page Table Pointer CR3)\n└── List of Open File Descriptors (stdin=0, stdout=1, stderr=2)",
+    "levelTier": "beginner",
+    "durationMinutes": 12,
+    "sourceId": "silberschatz-osc-10e",
+    "overview": "What the kernel tracks per process in the PCB (Linux task_struct), the context switch lifecycle, direct vs indirect overhead (CPU cache and TLB misses), and why thread switches outperform process switches.",
+    "diagram": "[Process P1 Running] -> [Save Registers & PC to PCB1] -> [Scheduler Picks P2] -> [Switch Address Space if Process] -> [Restore PCB2 State] -> [P2 Running]",
     "keyPoints": [
-      "Context Switch overhead is pure system waste: CPU saves current state into PCB_old, updates scheduling queue, loads registers and CR3 from PCB_new, and flushes TLB entries.",
-      "Hardware context switch performance depends heavily on the cache footprint and whether Address Space Identifiers (ASID) prevent complete TLB flushes.",
-      "Context switching between two threads of the SAME process is substantially faster than between two processes because memory address space (page tables/CR3) remains unchanged."
+      "A PCB stores PID, state, Program Counter, CPU registers, memory mapping pointer, open file descriptor table, and scheduling metadata.",
+      "Context switching does zero useful application work; its largest hidden cost is cold CPU caches and TLB misses when switching address spaces.",
+      "Switching between two threads of the same process is much faster because they share the same virtual address space and page tables."
     ]
   },
   {
     "id": "os-mod-5",
     "title": "Threads & Multithreading",
-    "overview": "Unit of CPU execution within a process. Shared vs private resources, User-Level Threads (ULT) vs Kernel-Level Threads (KLT), 1:1, N:1, and M:N threading models.",
-    "diagram": "[Process Address Space]\n├── Shared: Code Section, Data Section (Globals), Heap, Open Files\n└── Private Per-Thread: Thread ID (TID), Program Counter (PC), Registers, Thread Stack",
+    "levelTier": "beginner",
+    "durationMinutes": 15,
+    "sourceId": "ostep",
+    "overview": "Shared vs thread-private resources, User-Level Threads vs Kernel-Level Threads, 1:1 / N:1 / M:N threading models (POSIX threads vs Go goroutines), thread pools, concurrency vs parallelism, and false sharing.",
+    "diagram": "[Process Address Space]\n├── Shared: Code, Globals (Data/BSS), Heap, Open File Descriptors\n└── Per-Thread Private: Thread ID, Program Counter, Registers, Call Stack, Thread-Local Storage",
     "keyPoints": [
-      "Threads belonging to the same process share the heap, global variables, and open file descriptors, but each thread MUST have its own independent call stack and registers.",
-      "In User-Level Threads (Many-to-One), if one thread executes a blocking system call, the entire process and all sibling threads are blocked because the kernel is unaware of the threads.",
-      "Modern Linux uses the 1:1 threading model (NPTL - Native POSIX Thread Library), where each user thread is backed by a kernel `task_struct` created via clone(CLONE_VM | CLONE_FS | CLONE_FILES)."
+      "Sibling threads share heap, globals, code, and open FDs, but each thread must have its own call stack, registers, and Program Counter.",
+      "In pure User-Level Threads (N:1), one blocking syscall blocks the whole process and threads cannot run across multiple CPU cores; modern OSes use 1:1 kernel threads or M:N schedulers (e.g., Go).",
+      "Thread pools bound memory usage and amortize thread creation overhead, while false sharing happens when threads on different cores mutate unrelated variables on the same CPU cache line."
     ]
   },
   {
     "id": "os-mod-6",
     "title": "Inter-Process Communication (IPC)",
-    "overview": "Mechanisms allowing distinct processes to exchange data: Shared Memory, Message Queues, Anonymous Pipes, Named Pipes (FIFOs), and UNIX Domain Sockets.",
-    "diagram": "[Shared Memory]: Fast, zero kernel copy after setup, requires mutex synchronization.\n[Message Passing]: Kernel-mediated buffers (copy_from_user -> copy_to_user), inherently synchronized.",
+    "levelTier": "beginner",
+    "durationMinutes": 14,
+    "sourceId": "linux-man-pages",
+    "overview": "Cross-process communication channels: Shared Memory, Anonymous Pipes, Named Pipes (FIFOs), Message Queues, UNIX Domain Sockets vs TCP loopback, and POSIX Signals (SIGTERM, SIGKILL, SIGPIPE).",
+    "diagram": "[Shared Memory]: Process A <-> Physical RAM <-> Process B (Zero kernel copy after setup; needs explicit locks)\n[Pipe / Socket]: Process A -> write() -> Kernel Buffer -> read() -> Process B (Kernel-synchronized)",
     "keyPoints": [
-      "Shared Memory is the fastest IPC mechanism because data is read/written directly in RAM without kernel intervention once mapped, but requires explicit developer synchronization.",
-      "Anonymous pipes (POSIX pipe()) are unidirectional byte streams accessible only between related processes (parent-child); named pipes (FIFOs) can be accessed by arbitrary unrelated processes by path.",
-      "Network / UNIX Domain sockets provide full-duplex, stream or datagram communication across process boundaries and networked hosts."
+      "Shared memory is the fastest IPC because data moves directly in RAM without kernel copying, but requires explicit synchronization (mutexes/semaphores).",
+      "Anonymous pipes work only between related processes (parent-child); named pipes (FIFOs) allow unrelated processes to communicate via a filesystem path.",
+      "UNIX domain sockets (AF_UNIX) skip TCP/IP routing and checksums, making local IPC roughly twice as fast as 127.0.0.1 TCP; SIGKILL (9) cannot be caught or ignored unlike SIGTERM (15)."
     ]
   },
   {
     "id": "os-mod-7",
-    "title": "CPU Scheduling",
-    "overview": "Dispatcher vs Scheduler, preemptive vs non-preemptive scheduling, evaluation metrics: CPU Utilization, Throughput, Turnaround Time, Waiting Time, Response Time.",
-    "diagram": "[Metric Formulations]:\n• Turnaround Time (TAT) = Completion Time - Arrival Time\n• Waiting Time (WT) = Turnaround Time - Burst Time\n• Response Time (RT) = Time of First CPU Allocation - Arrival Time",
+    "title": "CPU Scheduling Fundamentals",
+    "levelTier": "intermediate",
+    "durationMinutes": 12,
+    "sourceId": "silberschatz-osc-10e",
+    "overview": "CPU Scheduler vs Dispatcher, preemptive vs non-preemptive scheduling, evaluation metrics (Turnaround Time, Waiting Time, Response Time, Throughput), CPU-bound vs I/O-bound workloads, and the Convoy Effect.",
+    "diagram": "• Turnaround Time (TAT) = Completion Time - Arrival Time\n• Waiting Time (WT) = Turnaround Time - Burst Time\n• Response Time (RT) = First CPU Run - Arrival Time",
     "keyPoints": [
-      "Non-preemptive scheduling allows a process to retain the CPU until it voluntarily terminates or yields for I/O; preemptive scheduling can interrupt a running process on timer interrupts.",
-      "Throughput is defined as the number of processes completed per unit time.",
-      "Convoy Effect occurs in non-preemptive FCFS when short CPU-bound and I/O-bound jobs wait behind a single massive CPU-bound job, dropping device and CPU utilization."
+      "The scheduler chooses which Ready process runs next; the dispatcher performs the context switch, mode switch, and jump to the process's instruction pointer.",
+      "Throughput and Turnaround Time measure batch efficiency, whereas Response Time governs interactive responsiveness.",
+      "The Convoy Effect occurs in non-preemptive FCFS when short I/O-bound tasks stall behind one long CPU-bound task, hurting both response time and device utilization."
     ]
   },
   {
     "id": "os-mod-8",
     "title": "CPU Scheduling Algorithms",
-    "overview": "Algorithmic implementations: FCFS, Shortest Job First (SJF), Shortest Remaining Time First (SRTF), Round Robin (RR), Priority Scheduling, and Multilevel Feedback Queue (MLFQ).",
-    "diagram": "[SJF/SRTF]: Provably optimal for minimum average waiting time.\n[Round Robin]: Fair, time quantum q parameter determines behavior (q->inf => FCFS, q->0 => high overhead).\n[MLFQ]: Adaptive, prioritizes interactive I/O jobs and demotes CPU-heavy jobs.",
+    "levelTier": "intermediate",
+    "durationMinutes": 15,
+    "sourceId": "ostep",
+    "overview": "FCFS, SJF & SRTF (optimality and burst estimation), Round Robin (time quantum tuning), Priority Scheduling (starvation & aging), Multilevel Feedback Queue (MLFQ), and Linux CFS (vruntime).",
+    "diagram": "[MLFQ]: High-Priority Queue (short quantum, interactive I/O) -> Medium Queue -> Low-Priority Queue (long quantum, CPU batch) + Periodic Priority Boost",
     "keyPoints": [
-      "SRTF (Preemptive SJF) is provably optimal for minimizing average waiting time across all scheduling algorithms.",
-      "In Round Robin, if the time quantum is too small, context switch overhead severely degrades throughput; if too large, it degenerates into FCFS.",
-      "Multilevel Feedback Queue (MLFQ) dynamically prevents starvation through aging (promoting long-waiting processes to higher priority queues) while keeping interactive jobs responsive."
+      "SRTF (preemptive SJF) minimizes average waiting time, but real OSes cannot know future CPU burst lengths without heuristics.",
+      "Round Robin balances fairness and response time: too small a quantum wastes CPU on context switches; too large a quantum degrades into FCFS.",
+      "MLFQ adapts without prior burst knowledge by keeping I/O-yielding tasks high and demoting CPU hogs, using periodic priority boosts (aging) to prevent starvation; Linux CFS tracks fair CPU share via vruntime."
     ]
   },
   {
     "id": "os-mod-9",
-    "title": "Process Synchronization",
-    "overview": "Concurrency pitfalls, shared mutable state, race conditions, atomic operations, hardware test-and-set and compare-and-swap (CAS) primitives.",
-    "diagram": "[Thread 1: counter++] <--- Concurrent Race Condition ---> [Thread 2: counter--]\nAssembly:\n1. MOV R1, [counter]          1. MOV R2, [counter]\n2. ADD R1, 1                  2. SUB R2, 1\n3. MOV [counter], R1          3. MOV [counter], R2\nResult depends entirely on non-deterministic interleaving without synchronization!",
+    "title": "Concurrency & Synchronization Primitives",
+    "levelTier": "intermediate",
+    "durationMinutes": 15,
+    "sourceId": "ostep",
+    "overview": "Race conditions in read-modify-write operations, hardware atomics (Test-and-Set, Compare-and-Swap / CAS), the ABA problem, memory visibility & reordering (volatile vs atomic), and spinlocks vs sleeping locks.",
+    "diagram": "[Thread 1: load -> add -> store]  <-- Interleaved -->  [Thread 2: load -> add -> store]  => Lost Update\n[Fix]: Atomic CAS / Mutex serializes read-modify-write",
     "keyPoints": [
-      "A Race Condition occurs when multiple concurrent execution paths access shared mutable memory and the final outcome depends on non-deterministic execution ordering.",
-      "An operation is Atomic if it executes as a single, indivisible step with respect to all other threads, verified by hardware primitives like CMPXCHG (Compare-and-Swap).",
-      "Lock-free concurrency models use atomic CAS loops to mutate pointer references without acquiring operating system thread locks."
+      "Operations like counter++ compile into separate load, increment, and store instructions, causing lost updates unless guarded by locks or atomic primitives.",
+      "Compare-and-Swap (CAS) updates memory only if it still matches an expected value, enabling lock-free algorithms—though naive CAS can miss intermediate changes (the ABA problem).",
+      "volatile prevents compiler caching in registers but does not guarantee atomicity or cross-core ordering; use std::atomic / synchronized / mutexes for thread safety."
     ]
   },
   {
     "id": "os-mod-10",
     "title": "Critical Section Problem",
-    "overview": "The core synchronization challenge: Mutual Exclusion, Progress, and Bounded Waiting criteria. Software solutions (Peterson's 2-process algorithm) and hardware instructions.",
-    "diagram": "[Entry Section] -> Acquire Lock / Verify Flags\n  ├── [Critical Section] -> Modify Shared State\n[Exit Section] -> Release Lock / Set Turn\n  └── [Remainder Section] -> Unrelated Local Code",
+    "levelTier": "intermediate",
+    "durationMinutes": 14,
+    "sourceId": "silberschatz-osc-10e",
+    "overview": "Critical section requirements (Mutual Exclusion, Progress, Bounded Waiting), busy-waiting vs blocking, Peterson's algorithm and why out-of-order CPUs break naive flag protocols, livelock, and lock-free trade-offs.",
+    "diagram": "[Entry Section] -> [Critical Section (Shared State)] -> [Exit Section] -> [Remainder Section]",
     "keyPoints": [
-      "Every valid solution to the Critical Section problem MUST satisfy three mandatory requirements: Mutual Exclusion (at most 1 process inside), Progress (selection cannot be postponed indefinitely), and Bounded Waiting (no starvation).",
-      "Peterson's Algorithm uses two shared variables: `boolean flag[2]` (intent to enter) and `int turn` (politeness tie-breaker) to guarantee mutual exclusion and progress for 2 processes.",
-      "Peterson's algorithm fails on modern multi-core architectures without explicit memory fences/barriers because CPUs and compilers perform out-of-order execution and aggressive memory reordering."
+      "Any valid critical section solution must satisfy Mutual Exclusion (at most one thread inside), Progress (no indefinite delay when free), and Bounded Waiting (no starvation).",
+      "Peterson's algorithm solves 2-thread mutual exclusion in theory, but modern compilers and multi-core CPUs reorder loads/stores unless explicit memory fences or sequential atomics are used.",
+      "Lock-free algorithms guarantee system-wide progress via CAS retries, avoiding lock contention deadlocks at the cost of higher design complexity and potential retry overhead."
     ]
   },
   {
     "id": "os-mod-11",
-    "title": "Semaphores & Mutex",
-    "overview": "Synchronization primitives: Mutex (mutual exclusion with ownership), Counting Semaphores, Binary Semaphores, Spinlocks, Priority Inversion & Priority Inheritance.",
-    "diagram": "[Mutex]: Binary lock with ownership. Only the thread that locked it can unlock it.\n[Counting Semaphore]: Integer S with atomic wait()/P() and signal()/V(). Used for resource pool counting.\n[Spinlock]: Busy-waits in a CPU loop; optimal for ultra-short critical sections on multi-core.",
+    "title": "Mutexes, Semaphores & Condition Variables",
+    "levelTier": "intermediate",
+    "durationMinutes": 16,
+    "sourceId": "ostep",
+    "overview": "Mutex ownership vs Semaphore signaling, Binary vs Counting semaphores, Producer-Consumer & Readers-Writers patterns, Condition Variables (while vs if for spurious wakeups), Priority Inversion & Inheritance, and Linux Futex.",
+    "diagram": "[Mutex]: Owner thread locks -> accesses resource -> same owner unlocks\n[Counting Semaphore]: Pool of N resources -> wait() decrements (blocks at 0), signal() increments\n[CondVar]: lock(m) -> while (!ready) wait(cv, m) -> unlock(m)",
     "keyPoints": [
-      "A Mutex has an ownership semantic: only the specific thread that called mutex_lock() is legally permitted to call mutex_unlock().",
-      "A Semaphore is a signaling mechanism with an integer counter: wait() (or P()) decrements S; if S <= 0, the thread blocks. signal() (or V()) increments S and awakens a sleeper.",
-      "Priority Inversion occurs when a high-priority task is blocked waiting on a mutex held by a low-priority task, while a medium-priority task preempts the low-priority task.",
-      "Priority Inheritance resolves priority inversion by temporarily boosting the low-priority thread's priority to match the highest-priority blocked waiter until the mutex is released."
+      "A Mutex enforces ownership (only the locking thread may unlock it), whereas a Semaphore is a counter-based signaling mechanism with no owner.",
+      "Always wrap condition variable waits in a `while (!condition)` loop—never an `if`—to guard against spurious wakeups and another thread consuming the state first.",
+      "Priority Inversion stalls a high-priority thread waiting on a low-priority lock holder preempted by medium-priority work; Priority Inheritance temporarily boosts the holder's priority."
     ]
   },
   {
     "id": "os-mod-12",
-    "title": "Deadlocks",
-    "overview": "Definition of deadlock: a permanent blocking state where every process in a set is waiting on a resource held by another process in that set. Resource Allocation Graphs (RAG).",
-    "diagram": "[Resource Allocation Graph]:\nProcess Pi ----(Requests)----> Resource Rj\nResource Rj ----(Allocated)----> Process Pk\nIn single-instance resource systems: Cycle in RAG <=> Deadlock!",
+    "title": "Deadlocks & Resource Allocation",
+    "levelTier": "intermediate",
+    "durationMinutes": 13,
+    "sourceId": "silberschatz-osc-10e",
+    "overview": "Deadlock definition, the 4 Coffman conditions, Resource Allocation Graphs (single-instance vs multi-instance cycles), Deadlock vs Livelock vs Starvation, and real-world multi-lock deadlocks.",
+    "diagram": "[T1 holds Lock A, waits for Lock B]  <-->  [T2 holds Lock B, waits for Lock A]\nSingle-instance RAG: Cycle <=> Deadlock | Multi-instance RAG: Cycle => Possible Deadlock",
     "keyPoints": [
-      "Deadlock requires the simultaneous occurrence of all 4 Coffman conditions: Mutual Exclusion, Hold and Wait, No Preemption, and Circular Wait.",
-      "If every resource type has strictly ONE single instance, a directed cycle in the Resource Allocation Graph (RAG) is a necessary AND sufficient condition for deadlock.",
-      "If resource types have MULTIPLE instances, a cycle in the RAG is necessary but NOT sufficient to prove a deadlock exists."
+      "All four Coffman conditions—Mutual Exclusion, Hold and Wait, No Preemption, and Circular Wait—must hold simultaneously for a deadlock to occur.",
+      "In a Resource Allocation Graph, a cycle guarantees deadlock when every resource has 1 instance, but is only a necessary (not sufficient) warning for multi-instance resources.",
+      "Deadlocked threads block at 0% CPU; livelocked threads keep retrying/reacting at high CPU without making progress; starved threads remain runnable but never get scheduled."
     ]
   },
   {
     "id": "os-mod-13",
     "title": "Deadlock Prevention, Avoidance & Detection",
-    "overview": "Deadlock handling strategies: Prevention (invalidating 1 Coffman condition), Avoidance (Banker's Algorithm & Safe State checking), Detection & Recovery (Wait-For Graph), and Ostrich algorithm.",
-    "diagram": "[Safe State Check]:\nMax Need[i] <= Available? -> Yes -> Simulate Completion -> Available += Allocation[i]\nRepeat until all processes finish. If impossible -> Unsafe State.",
+    "levelTier": "intermediate",
+    "durationMinutes": 14,
+    "sourceId": "ostep",
+    "overview": "Deadlock Prevention (breaking Coffman conditions via global lock ordering), Avoidance (Banker's Algorithm and Safe vs Unsafe states), Detection & Recovery (Wait-For Graphs, victim selection), and why OSes use the Ostrich Algorithm.",
+    "diagram": "[All States] -> [Safe States (Guaranteed completion sequence)] vs [Unsafe States (Deadlock possible, not guaranteed) -> [Deadlock States]]",
     "keyPoints": [
-      "Deadlock Prevention eliminates the possibility of deadlock by structurally violating at least one of the 4 Coffman conditions (e.g., ordering all resources globally with an integer ID to eliminate Circular Wait).",
-      "Deadlock Avoidance dynamically analyzes resource allocation state (Banker's Algorithm) to ensure the system NEVER enters an Unsafe State.",
-      "An Unsafe State is NOT necessarily a deadlock; however, all deadlocked states are unsafe states.",
-      "The Ostrich Algorithm sticks its head in the sand and ignores deadlocks; it is used by mainstream desktop OSes (Linux, Windows, macOS) because detection/prevention overhead exceeds recovery benefits."
+      "The most practical deadlock prevention technique in production code is global lock ordering—always acquiring locks in a fixed ascending order to break Circular Wait.",
+      "An Unsafe State is not automatically deadlocked, but the OS can no longer guarantee completion if all processes request their remaining maximum resources.",
+      "Desktop and server OSes (Linux, Windows) skip Banker's Algorithm (Ostrich approach) because processes cannot declare max resource needs upfront and per-allocation checks add heavy overhead."
     ]
   },
   {
     "id": "os-mod-14",
-    "title": "Memory Management",
-    "overview": "Memory hierarchy, logical vs physical addresses, Memory Management Unit (MMU), base/limit registers, contiguous memory allocation, Fixed & Variable Partitioning, External vs Internal Fragmentation.",
-    "diagram": "[CPU Logical Address] -> [Check < Limit] -> [Add Base Register] -> [Physical RAM Address]\n• Internal Fragmentation: Allocated block > Requested memory (unused space inside partition).\n• External Fragmentation: Total free memory sufficient, but fragmented into non-contiguous slices.",
+    "title": "Memory Management & Fragmentation",
+    "levelTier": "advanced",
+    "durationMinutes": 13,
+    "sourceId": "silberschatz-osc-10e",
+    "overview": "Virtual vs physical addresses, MMU hardware bounds checking, Internal vs External Fragmentation, First-Fit / Best-Fit / Worst-Fit allocation, memory compaction, Buddy/Slab kernel allocation intuition, and segmentation faults.",
+    "diagram": "[Virtual Address] -> [MMU Bounds & Mapping Check] -> [Valid? Physical Address | Invalid? SIGSEGV Fault]\n• Internal Frag: Wasted space inside fixed block\n• External Frag: Free RAM split into tiny non-contiguous holes",
     "keyPoints": [
-      "Internal Fragmentation occurs when fixed-size memory blocks allocate more bytes than the process requested, leaving wasted slack inside the allocated frame.",
-      "External Fragmentation occurs in variable-partition systems when free memory is broken into many small, non-contiguous gaps, making it impossible to satisfy a contiguous allocation request.",
-      "Dynamic memory allocation placement strategies: First-Fit (fastest), Best-Fit (searches entire free list for smallest suitable hole, produces tiny unusable leftovers), Worst-Fit (leaves largest remaining hole)."
+      "Internal fragmentation wastes unused space inside an allocated fixed block (e.g., 4 KB pages); external fragmentation splits free RAM into unusable non-contiguous gaps.",
+      "First-Fit is usually faster and fragments memory less severely in practice than Best-Fit, which leaves tiny slivers across the heap.",
+      "Linux kernel allocators use Buddy Allocation (power-of-2 page blocks to coalesce free memory) and Slab/SLUB caches for frequently used kernel objects."
     ]
   },
   {
     "id": "os-mod-15",
-    "title": "Paging",
-    "overview": "Non-contiguous memory allocation: physical frames, logical pages, Page Table Entry (PTE), Translation Lookaside Buffer (TLB), Effective Memory Access Time (EMAT), multi-level paging.",
-    "diagram": "[Logical Address]: [Page Number p | Offset d]\n[TLB Lookup] -> Hit? -> Frame f retrieved in 1ns.\n             -> Miss? -> Walk Multi-Level Page Table in RAM (100ns) -> Update TLB -> Physical Address: [Frame f | Offset d]",
+    "title": "Paging & Address Translation",
+    "levelTier": "advanced",
+    "durationMinutes": 16,
+    "sourceId": "ostep",
+    "overview": "Pages vs frames, decomposing virtual addresses into page number and offset, Page Table Entry flags (Valid, Dirty, Read/Write), TLB caching & Effective Memory Access Time (EMAT), multi-level page tables, and Huge Pages.",
+    "diagram": "[Virtual Addr: Page# | Offset] -> [TLB Cache] --Hit--> [Frame# | Offset]\n                                       |--Miss-> [Walk Multi-Level Page Table in RAM] -> Update TLB",
     "keyPoints": [
-      "Paging completely eliminates external fragmentation by mapping fixed-size virtual pages (typically 4 KB) into arbitrary free physical memory frames.",
-      "Effective Memory Access Time (EMAT) = hit_rate * (tlb_access + ram_access) + (1 - hit_rate) * (tlb_access + 2 * ram_access).",
-      "In 64-bit systems, a linear page table would consume gigabytes per process; hierarchical multi-level paging (e.g., 4-level PML4 on x86-64) saves physical RAM by creating table levels only for allocated address ranges.",
-      "Translation Lookaside Buffer (TLB) is an on-die associative hardware cache that caches virtual-to-physical address mappings."
+      "Paging divides virtual memory into pages and RAM into equal-sized frames, eliminating external fragmentation at the cost of small internal fragmentation in the last page.",
+      "The TLB caches recent virtual-to-physical translations on-chip; without it, every memory access would require extra RAM lookups to walk the page table.",
+      "64-bit systems use multi-level page tables so unused virtual address ranges consume zero page-table RAM, while Huge Pages (2 MB / 1 GB) boost database performance by reducing TLB misses."
     ]
   },
   {
     "id": "os-mod-16",
     "title": "Page Replacement Algorithms",
-    "overview": "Virtual memory page fault handling: FIFO, Optimal (MIN / Belady's Optimal), Least Recently Used (LRU), Clock (Second-Chance), and Belady's Anomaly.",
-    "diagram": "[Belady's Anomaly in FIFO]:\nPage Reference String: 1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5\n• 3 Frames: 9 Page Faults\n• 4 Frames: 10 Page Faults (Increasing frames increases page faults!)",
+    "levelTier": "advanced",
+    "durationMinutes": 15,
+    "sourceId": "ostep",
+    "overview": "Eviction on page faults, FIFO & Belady's Anomaly, Stack algorithms, Optimal (theoretical benchmark), LRU & tracking cost, Clock (Second-Chance) approximation, LFU pitfalls, and Global vs Local frame allocation.",
+    "diagram": "[Clock Algorithm]: Circular list of frames with Reference bit\n• Ref=1 -> Clear to 0, advance hand (second chance)\n• Ref=0 -> Evict frame!",
     "keyPoints": [
-      "Belady's Anomaly is the counter-intuitive phenomenon where increasing the number of physical page frames results in an INCREASE in the total number of page faults; it occurs in FIFO but NEVER in Stack algorithms.",
-      "Stack Algorithms (such as LRU and Optimal) never suffer from Belady's Anomaly because the set of pages in an n-frame allocation is always a strict subset of the pages in an (n+1)-frame allocation.",
-      "Optimal Page Replacement (replace the page that will not be used for the longest period in the future) is the theoretical benchmark with minimal faults, but cannot be implemented in general-purpose OSes because future memory accesses are unknown."
+      "FIFO can suffer from Belady's Anomaly (more frames causing more page faults); stack algorithms like LRU and Optimal are mathematically immune to it.",
+      "Exact LRU is too costly to update on every CPU memory access, so production kernels approximate it with Clock (Second-Chance) using a single hardware Reference bit.",
+      "Global replacement lets processes claim frames from a shared pool for higher throughput, whereas Local replacement isolates one process's fault spikes from others."
     ]
   },
   {
     "id": "os-mod-17",
-    "title": "Virtual Memory",
-    "overview": "Demand paging, page fault handling lifecycle, dirty bit (modified bit), working set model, Page Fault Frequency (PFF), and Thrashing.",
-    "diagram": "[CPU requests unmapped page] -> [MMU Trap: Page Fault (Ring 0)] -> [Verify Valid in VMA]\n  -> [Find Free Frame / Evict Victim] -> [Issue Disk Read from Swap Area]\n  -> [Disk Controller Interrupt] -> [Update PTE with Frame & Valid Bit=1]\n  -> [Restart Faulted Instruction]",
+    "title": "Virtual Memory & Thrashing",
+    "levelTier": "advanced",
+    "durationMinutes": 16,
+    "sourceId": "ostep",
+    "overview": "Demand paging, end-to-end Page Fault handling lifecycle, Dirty bit optimization, Copy-on-Write, Thrashing & the Working Set Model, Page Fault Frequency, mmap vs read/write, memory overcommit, and the Linux OOM Killer.",
+    "diagram": "[Access Unmapped Page] -> [MMU Page Fault Trap] -> [Validate VMA] -> [Allocate Frame / Evict Dirty Page] -> [Load from Disk/Swap] -> [Mark PTE Valid & Restart Instruction]",
     "keyPoints": [
-      "Demand Paging only loads a page from secondary storage into physical RAM when the executing CPU actually references an address inside that page.",
-      "Thrashing occurs when the sum of working sets of all active processes exceeds physical RAM capacity; the CPU spends almost 100% of its cycles servicing page faults rather than executing application code.",
-      "To recover from severe thrashing, the Long-Term / Medium-Term scheduler must suspend (swap out) several active processes entirely to free up physical frames for the remaining processes."
+      "Demand paging allocates physical RAM lazily on first access; clean pages (Dirty=0) can be discarded instantly on eviction without writing to disk.",
+      "Thrashing happens when active working sets exceed physical RAM, causing constant page faults and collapsing CPU utilization; the fix is suspending/swapping out processes.",
+      "Linux supports memory overcommit (letting malloc/fork succeed optimistically) and invokes the OOM Killer when physical RAM and swap are truly exhausted."
     ]
   },
   {
     "id": "os-mod-18",
-    "title": "File Systems",
-    "overview": "File concept, directory structures (tree, DAG), file allocation methods (contiguous, linked, indexed), UNIX Inode architecture, hard links vs symbolic (soft) links.",
-    "diagram": "[UNIX Inode Structure]:\n├── Metadata (File mode, UID, GID, size, timestamps, link count)\n├── 12 Direct Data Block Pointers (4 KB each -> 48 KB direct)\n├── 1 Single Indirect Pointer -> Points to block containing 1024 pointers (4 MB)\n├── 1 Double Indirect Pointer -> Points to 1024 single indirect blocks (4 GB)\n└── 1 Triple Indirect Pointer -> Points to 1024 double indirect blocks (4 TB)",
+    "title": "File Systems & Storage Abstraction",
+    "levelTier": "advanced",
+    "durationMinutes": 15,
+    "sourceId": "ostep",
+    "overview": "UNIX Inodes vs directory entries, Hard Links vs Symbolic Links, unlink() with open file descriptors, Contiguous / Linked / Indexed allocation, Virtual File System (VFS), Journaling (ext4/XFS), and Page Cache Write-Back vs fsync().",
+    "diagram": "[Directory Entry: 'app.log' -> Inode 42] -> [Inode 42: mode, size, st_nlink, block pointers] -> [Data Blocks]\n• Hard Link: extra name -> same Inode | Soft Link: new Inode -> path string",
     "keyPoints": [
-      "In UNIX, an Inode stores all file metadata (permissions, ownership, file size, block pointers) EXCEPT the file name; the file name is stored in the directory data block mapped to the inode number.",
-      "A Hard Link increments the reference count (`st_nlink`) of the existing inode; deleting one link retains the file data until all hard links are unlinked.",
-      "A Soft / Symbolic Link is a distinct, standalone file with its own inode whose data block stores the pathname string of the target file; if the original file is deleted, the soft link becomes a dangling link."
+      "A UNIX Inode stores metadata and block pointers—never the filename; filenames live in directory entries so multiple hard links can reference one inode.",
+      "Deleting (`unlink`) a file decrements its link count, but disk blocks are freed only when `st_nlink == 0` AND no process still holds an open file descriptor to it.",
+      "Journaling writes metadata intent to a write-ahead log before modifying filesystem structures for fast crash recovery; databases call `fsync()` to flush dirty page-cache buffers to durable storage."
     ]
   },
   {
     "id": "os-mod-19",
-    "title": "Disk Scheduling",
-    "overview": "Magnetic HDD physical geometry (seek time, rotational latency, transfer time), and arm scheduling algorithms: FCFS, SSTF (Shortest Seek Time First), SCAN (Elevator), C-SCAN, LOOK, C-LOOK.",
-    "diagram": "[Disk Latency]: Total Access Time = Seek Time (Arm Movement) + Rotational Latency (Platter Spin) + Transfer Time.\n• SSTF: Greedily selects nearest cylinder; high variance, susceptible to arm starvation.\n• SCAN (Elevator): Scans toward one disk end servicing requests, reverses at boundary.\n• C-LOOK: Services requests in one direction only up to the last pending request, then jumps back to lowest pending request without hitting end track.",
+    "title": "Storage Systems, Disk Scheduling & RAID",
+    "levelTier": "advanced",
+    "durationMinutes": 14,
+    "sourceId": "ostep",
+    "overview": "HDD access latency (seek, rotational, transfer), SSTF (starvation) vs SCAN / C-SCAN / C-LOOK, why SSDs/NVMe bypass elevator algorithms for multi-queue scheduling (blk-mq), and RAID 0 / 1 / 5 / 6 / 10 trade-offs.",
+    "diagram": "[HDD]: Mechanical Seek + Platter Spin -> Elevator (SCAN / C-LOOK) minimizes head travel\n[NVMe SSD]: Parallel Flash Channels -> Multi-queue (blk-mq), no seek time\n[RAID]: 0 (Stripe), 1 (Mirror), 5 (Single Parity), 10 (Stripe of Mirrors)",
     "keyPoints": [
-      "Seek Time (the mechanical time required to position the read/write head over the target cylinder) constitutes the dominant mechanical bottleneck in spinning hard drives.",
-      "SSTF (Shortest Seek Time First) minimizes average seek time compared to FCFS, but causes severe starvation for requests located far from the current head cluster.",
-      "C-LOOK provides a more uniform waiting time than SCAN because it services requests in one direction only and snaps directly back without servicing on the return journey."
+      "For spinning HDDs, random I/O is bottlenecked by mechanical seek time and rotational latency; SSTF reduces average seek but can starve distant tracks, whereas SCAN/C-LOOK guarantee bounded service.",
+      "SSDs and NVMe drives have no moving heads, so elevator algorithms are unnecessary; modern kernels use multi-queue (`blk-mq`) dispatch across CPU cores.",
+      "RAID 0 offers speed with zero redundancy, RAID 1/10 trade 50% capacity for fast rebuilds and fault tolerance, and RAID 5/6 use distributed parity (with RAID 5 vulnerable to the write-hole on power loss)."
     ]
   },
   {
     "id": "os-mod-20",
-    "title": "I/O Systems & Interrupts",
-    "overview": "I/O hardware communication methods: Programmed I/O (polling), Interrupt-Driven I/O, Direct Memory Access (DMA), double buffering, and device drivers.",
-    "diagram": "[Programmed I/O]: CPU actively busy-waits on device status register (wastes 100% CPU cycles).\n[Interrupt-Driven]: Device asserts IRQ line -> CPU jumps to Interrupt Service Routine (ISR).\n[Direct Memory Access (DMA)]: DMA controller transfers byte blocks directly between device & RAM without CPU intervention -> Interrupts CPU only when complete!",
+    "title": "I/O Systems, Interrupts & Async I/O",
+    "levelTier": "advanced",
+    "durationMinutes": 15,
+    "sourceId": "linux-man-pages",
+    "overview": "Polling vs Interrupt-Driven I/O vs DMA, Top-Half vs Bottom-Half interrupt processing, Memory-Mapped I/O, Blocking vs Non-Blocking vs Multiplexed I/O (select/poll/epoll) vs Async I/O (io_uring), and Zero-Copy (sendfile).",
+    "diagram": "[Standard read+write]: Disk -> Kernel Page Cache -> User Buffer -> Kernel Socket Buffer -> NIC (4 context switches, extra copies)\n[Zero-Copy sendfile()]: Disk -> Kernel Page Cache -> NIC via DMA (No user-space copy)",
     "keyPoints": [
-      "Direct Memory Access (DMA) unburdens the CPU by transferring large data blocks between high-speed peripheral devices (NICs, NVMe SSDs) and physical RAM without CPU involvement, interrupting only once per block transfer.",
-      "An Interrupt Service Routine (ISR) must be as brief and deterministic as possible; modern kernels split interrupt handling into a Top Half (immediate hardware ack) and Bottom Half / SoftIRQ (deferred processing).",
-      "Memory-Mapped I/O maps device control registers into the CPU's physical memory address space, allowing normal assembly load/store instructions to communicate directly with peripheral hardware."
+      "DMA lets peripherals transfer large blocks directly to/from RAM and interrupt the CPU only once at completion, freeing the CPU from byte-by-byte copying.",
+      "Linux splits interrupt handling into a fast Top Half (hardware acknowledgment) and deferred Bottom Half (SoftIRQ/workqueue) so other interrupts aren't blocked.",
+      "epoll() scales to 100k+ connections in O(ready events) instead of O(N) FD scanning like select()/poll(); io_uring enables true async submission/completion ring buffers, and sendfile() avoids user-space copies."
     ]
   }
 ]

@@ -5,13 +5,19 @@ import java.util.List;
 public class ChatResponse {
 
     private String reply;
+    private String details;
     private boolean grounded;
     private List<Citation> citations;
 
     public ChatResponse() {}
 
     public ChatResponse(String reply, boolean grounded, List<Citation> citations) {
+        this(reply, null, grounded, citations);
+    }
+
+    public ChatResponse(String reply, String details, boolean grounded, List<Citation> citations) {
         this.reply = reply;
+        this.details = details;
         this.grounded = grounded;
         this.citations = citations;
     }
@@ -20,14 +26,20 @@ public class ChatResponse {
         private String chunkId;
         private String title;
         private String source;
+        private String sourceId;
         private int matchPercentage;
 
         public Citation() {}
 
         public Citation(String chunkId, String title, String source, int matchPercentage) {
+            this(chunkId, title, source, null, matchPercentage);
+        }
+
+        public Citation(String chunkId, String title, String source, String sourceId, int matchPercentage) {
             this.chunkId = chunkId;
             this.title = title;
             this.source = source;
+            this.sourceId = sourceId;
             this.matchPercentage = matchPercentage;
         }
 
@@ -55,6 +67,14 @@ public class ChatResponse {
             this.source = source;
         }
 
+        public String getSourceId() {
+            return sourceId;
+        }
+
+        public void setSourceId(String sourceId) {
+            this.sourceId = sourceId;
+        }
+
         public int getMatchPercentage() {
             return matchPercentage;
         }
@@ -70,6 +90,14 @@ public class ChatResponse {
 
     public void setReply(String reply) {
         this.reply = reply;
+    }
+
+    public String getDetails() {
+        return details;
+    }
+
+    public void setDetails(String details) {
+        this.details = details;
     }
 
     public boolean isGrounded() {

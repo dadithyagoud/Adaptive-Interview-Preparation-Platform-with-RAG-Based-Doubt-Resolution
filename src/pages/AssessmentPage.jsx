@@ -1,41 +1,50 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { questions as mockQuestions } from '../mockData/questions';
-import { subjects } from '../mockData/subjects';
-import { osModules } from '../mockData/osCurriculum';
+import {
+  getCompanyFocusForSubject,
+  getSubjectById,
+  getSubjectModules,
+  getSubjectQuestionCount
+} from '../mockData/curriculumRegistry';
 import { companies } from '../mockData/companies';
 import { useProgress } from '../context/ProgressContext';
 import { Button } from '../components/common/Button';
 import { 
-  CheckCircle2, XCircle, ArrowRight, RotateCcw, ArrowLeft, BookOpen, 
-  Loader2, GraduationCap, AlertTriangle, Sparkles, ChevronRight, Check, Target,
-  Zap, Building2, ShieldCheck, Award
+  CheckCircle2, ArrowRight, RotateCcw, ArrowLeft, BookOpen, 
+  Loader2, AlertTriangle, Sparkles, ChevronRight, Check, Target,
+  ShieldCheck
 } from 'lucide-react';
 import apiService from '../services/apiService';
 import { TopicDetailModal } from '../components/common/TopicDetailModal';
 
 const companyCutoffs = {
-  product: { cutoff: 85, name: 'Product-Based (FAANG / Tier-1)', focus: 'Concurrency, Synchronization, Deadlocks & Virtual Memory' },
-  service: { cutoff: 60, name: 'Service-Based (Mass Recruiters)', focus: 'OS Fundamentals, System Calls, Processes & Threads' },
-  data: { cutoff: 80, name: 'Data & Backend (FinTech)', focus: 'Locking, Mutex/Semaphores, Disk I/O & Memory Consistency' },
-  cloud: { cutoff: 75, name: 'Networking, Cloud & DevOps', focus: 'System Calls, Dual-Mode Execution, Sockets & IPC' }
+  product: { cutoff: 85, name: 'Product-Based (FAANG / Tier-1)' },
+  service: { cutoff: 60, name: 'Service-Based (Mass Recruiters)' },
+  data: { cutoff: 80, name: 'Data & Backend (FinTech)' },
+  fintech: { cutoff: 80, name: 'Data & Backend (FinTech)' },
+  cloud: { cutoff: 75, name: 'Networking, Cloud & DevOps' },
+  startup: { cutoff: 75, name: 'High-Growth Tech Startup' }
 };
 
 const AssessmentPage = () => {
   const { id, topicId } = useParams();
+  const subjectId = (id || 'os').toLowerCase();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryMode = searchParams.get('mode');
   const queryCompany = searchParams.get('company');
 
   const { 
-    levels, updateLevel, toggleTopic, completedTopics, 
-    weakTopicIds, setSubjectWeakTopics, addAssessmentResult,
+    updateLevel, toggleTopic, completedTopics, 
+    setSubjectWeakTopics, addAssessmentResult,
     selectedCompanyType, setSelectedCompanyType 
   } = useProgress();
   
-  const subject = subjects.find(s => s.id === id) || { name: 'Operating Systems', id: 'os' };
-  const currentModule = topicId ? osModules.find(m => m.id === topicId) : null;
+  const subject = getSubjectById(subjectId);
+  const subjectModules = getSubjectModules(subjectId);
+  const questionBankCount = getSubjectQuestionCount(subjectId);
+  const currentModule = topicId ? subjectModules.find(m => m.id === topicId) : null;
 
   // Test mode: 'standard' (15 Qs), 'deep' (30 Qs), or 'company' (15 company-specific Qs)
   const [testMode, setTestMode] = useState(() => {
@@ -48,7 +57,10 @@ const AssessmentPage = () => {
   });
 
   const activeCompany = companies.find(c => c.id === companyTrack) || companies[0];
-  const activeBenchmark = companyCutoffs[companyTrack] || companyCutoffs.product;
+  const activeBenchmark = {
+    ...(companyCutoffs[companyTrack] || companyCutoffs.product),
+    focus: getCompanyFocusForSubject(subjectId, companyTrack)
+  };
 
   const [questionsList, setQuestionsList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -115,7 +127,7 @@ const AssessmentPage = () => {
       const count = testMode === 'deep' ? 30 : 15;
       const companyArg = testMode === 'company' ? companyTrack : null;
 
-      apiService.getQuestions(id || 'os', count, companyArg)
+      apiService.getQuestions(subjectId, count, companyArg)
         .then(data => {
           if (isMounted && Array.isArray(data) && data.length > 0) {
             setQuestionsList(data);
@@ -132,14 +144,14 @@ const AssessmentPage = () => {
     }
 
     function loadFallback() {
-      const fallback = mockQuestions[id || 'os'] || [];
+      const fallback = mockQuestions[subjectId] || [];
       setQuestionsList(fallback.map((q, idx) => ({
         id: q.id || idx + 1,
         questionText: q.text,
         options: q.options,
         correctIndex: q.correctIndex,
-        explanation: q.explanation || 'Refer to standard operating system textbooks.',
-        sourceCitation: 'Silberschatz OS Concepts 10th Ed.'
+        explanation: q.explanation || `Refer to standard ${subject.name} references.`,
+        sourceCitation: q.sourceCitation || 'PrepAI Curated Interview Bank'
       })));
     }
   };
@@ -160,14 +172,14 @@ const AssessmentPage = () => {
       setSubmitting(true);
       try {
         if (topicId) {
-          const result = await apiService.submitTopicAssessment(topicId, updatedAnswers, 120);
+          const result = await apiService.submitTopicAssessment(topicId, updatedAnswers, 120, subjectId);
           setSubmissionResult(result);
           if (result.passed && !completedTopics[topicId]) {
-            toggleTopic(topicId);
+            toggleTopic(topicId, subjectId);
           }
           if (addAssessmentResult) {
             addAssessmentResult({
-              subjectId: id || 'os',
+              subjectId,
               subjectName: subject.name,
               topicId,
               topicTitle: currentModule?.title || topicId,
@@ -182,7 +194,7 @@ const AssessmentPage = () => {
           }
         } else {
           const companyArg = testMode === 'company' ? companyTrack : null;
-          const result = await apiService.submitAssessment(id || 'os', updatedAnswers, 120, companyArg);
+          const result = await apiService.submitAssessment(subjectId, updatedAnswers, 120, companyArg);
           
           let diagnosedWeakIds = result.weakTopicIds || [];
           if (!diagnosedWeakIds.length && result.answersReview) {
@@ -191,7 +203,7 @@ const AssessmentPage = () => {
               if (!r.correct) {
                 if (r.topicId) idSet.add(r.topicId);
                 else if (r.topic) {
-                  const m = osModules.find(mod => mod.title === r.topic || mod.id === r.topic);
+                  const m = subjectModules.find(mod => mod.title === r.topic || mod.id === r.topic);
                   if (m) idSet.add(m.id);
                 }
               }
@@ -200,7 +212,7 @@ const AssessmentPage = () => {
           }
 
           if (diagnosedWeakIds.length > 0) {
-            setSubjectWeakTopics(id || 'os', diagnosedWeakIds);
+            setSubjectWeakTopics(subjectId, diagnosedWeakIds);
           }
 
           setSubmissionResult({
@@ -215,12 +227,12 @@ const AssessmentPage = () => {
           });
 
           if (result.diagnosedLevel) {
-            updateLevel(id || 'os', result.diagnosedLevel);
+            updateLevel(subjectId, result.diagnosedLevel);
           }
 
           if (addAssessmentResult) {
             addAssessmentResult({
-              subjectId: id || 'os',
+              subjectId,
               subjectName: subject.name,
               topicId: null,
               topicTitle: testMode === 'company'
@@ -251,23 +263,23 @@ const AssessmentPage = () => {
         const isQualified = pct >= activeBenchmark.cutoff;
 
         if (topicId && passed && !completedTopics[topicId]) {
-          toggleTopic(topicId);
+          toggleTopic(topicId, subjectId);
         } else if (!topicId) {
-          updateLevel(id || 'os', level);
+          updateLevel(subjectId, level);
         }
 
         const missed = questionsList.filter(q => updatedAnswers[q.id] !== q.correctIndex);
         const fallbackWeakIds = Array.from(new Set(
-          missed.map(q => q.topicId || (osModules.find(m => m.title === q.topic)?.id)).filter(Boolean)
+          missed.map(q => q.topicId || (subjectModules.find(m => m.title === q.topic)?.id)).filter(Boolean)
         ));
 
         if (!topicId && fallbackWeakIds.length > 0) {
-          setSubjectWeakTopics(id || 'os', fallbackWeakIds);
+          setSubjectWeakTopics(subjectId, fallbackWeakIds);
         }
 
         if (addAssessmentResult) {
           addAssessmentResult({
-            subjectId: id || 'os',
+            subjectId,
             subjectName: subject.name,
             topicId: topicId || null,
             topicTitle: topicId 
@@ -331,7 +343,7 @@ const AssessmentPage = () => {
   const handleAskChatbot = (promptText) => {
     window.dispatchEvent(
       new CustomEvent('prep-ai-open-chat', {
-        detail: { prompt: promptText, subject: id || 'os', autoSend: true }
+        detail: { prompt: promptText, subject: subjectId, autoSend: true }
       })
     );
   };
@@ -346,9 +358,9 @@ const AssessmentPage = () => {
   // Find next module if in topic assessment
   const getNextModule = () => {
     if (!topicId) return null;
-    const currentIndex = osModules.findIndex(m => m.id === topicId);
-    if (currentIndex >= 0 && currentIndex + 1 < osModules.length) {
-      return osModules[currentIndex + 1];
+    const modIndex = subjectModules.findIndex(m => m.id === topicId);
+    if (modIndex >= 0 && modIndex + 1 < subjectModules.length) {
+      return subjectModules[modIndex + 1];
     }
     return null;
   };
@@ -360,10 +372,10 @@ const AssessmentPage = () => {
     return (
       <div className="max-w-xl mx-auto py-10 space-y-6 animate-in fade-in duration-150">
         <div className="flex items-center justify-between">
-          <Link to={`/subject/${id || 'os'}`} className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200">
+          <Link to={`/subject/${subjectId}`} className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200">
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Subject
           </Link>
-          <span className="text-[11px] font-mono text-zinc-400">PostgreSQL Bank: 320 Questions</span>
+          <span className="text-[11px] font-mono text-zinc-400">PostgreSQL Bank: {questionBankCount} Questions</span>
         </div>
 
         <div className="p-6 rounded-xl bg-white dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800/80 space-y-5">
@@ -394,7 +406,7 @@ const AssessmentPage = () => {
                   <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100">Standard Diagnostic</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">Recommended</span>
                 </div>
-                <p className="text-[11px] text-zinc-500">15 high-yield questions sampled evenly across all 20 OS topics (~10 mins)</p>
+                <p className="text-[11px] text-zinc-500">15 high-yield questions sampled evenly across all {subjectModules.length} {subject.name} topics (~10 mins)</p>
               </div>
               <div className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 ${
                 testMode === 'standard' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-zinc-300'
@@ -502,7 +514,7 @@ const AssessmentPage = () => {
           )}
 
           <div className="pt-2 flex items-center justify-between">
-            <Link to={`/subject/${id || 'os'}/plan`} className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200">
+            <Link to={`/subject/${subjectId}/plan`} className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200">
               Or learn topic-by-topic
             </Link>
             <Button size="sm" onClick={() => setShowConfigScreen(false)}>
@@ -531,7 +543,7 @@ const AssessmentPage = () => {
     return (
       <div className="max-w-md mx-auto text-center py-16 space-y-3">
         <h2 className="text-sm font-semibold">No questions available for this module.</h2>
-        <Button onClick={() => navigate(`/subject/${id || 'os'}/plan`)} size="sm">
+        <Button onClick={() => navigate(`/subject/${subjectId}/plan`)} size="sm">
           Return to Curriculum
         </Button>
       </div>
@@ -563,13 +575,13 @@ const AssessmentPage = () => {
       answersReview.filter(r => !r.correct).forEach(r => {
         if (r.topicId) idSet.add(r.topicId);
         else if (r.topic) {
-          const m = osModules.find(mod => mod.title === r.topic || mod.id === r.topic);
+          const m = subjectModules.find(mod => mod.title === r.topic || mod.id === r.topic);
           if (m) idSet.add(m.id);
         }
       });
       weakModuleIds = Array.from(idSet);
     }
-    const weakModules = osModules.filter(m => weakModuleIds.includes(m.id));
+    const weakModules = subjectModules.filter(m => weakModuleIds.includes(m.id));
 
     let parsedKeyPoints = [];
     if (targetedKeyPoints) {
@@ -622,14 +634,14 @@ const AssessmentPage = () => {
 
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
             {topicId && nextModule && (
-              <Button size="sm" onClick={() => navigate(`/subject/os/topic/${nextModule.id}/assessment`)}>
+              <Button size="sm" onClick={() => navigate(`/subject/${subjectId}/topic/${nextModule.id}/assessment`)}>
                 <span>Next Module: {nextModule.title}</span>
                 <ArrowRight className="w-3.5 h-3.5 ml-1" />
               </Button>
             )}
 
             {!topicId && weakModules.length > 0 && (
-              <Link to={`/subject/${id || 'os'}/plan?filter=weak`}>
+              <Link to={`/subject/${subjectId}/plan?filter=weak`}>
                 <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white border-none shadow-sm gap-1.5 font-medium">
                   <Target className="w-3.5 h-3.5" />
                   <span>Study Only Weak Modules ({weakModules.length})</span>
@@ -642,9 +654,9 @@ const AssessmentPage = () => {
               <RotateCcw className="w-3.5 h-3.5 mr-1" /> Retake Test
             </Button>
 
-            <Link to={`/subject/${id || 'os'}/plan`}>
+            <Link to={`/subject/${subjectId}/plan`}>
               <Button variant="outline" size="sm">
-                <span>View Full Curriculum (20 Modules)</span>
+                <span>View Full Curriculum ({subjectModules.length} Modules)</span>
               </Button>
             </Link>
           </div>
@@ -715,12 +727,12 @@ const AssessmentPage = () => {
                   Targeted Learning: Focus on Your {weakModules.length} Weak Modules
                 </h3>
                 <p className="text-xs text-zinc-600 dark:text-zinc-300 max-w-xl leading-relaxed">
-                  Instead of repeating the entire 20-topic curriculum, click below to review only the specific modules you missed during this assessment.
+                  Instead of repeating the entire {subjectModules.length}-topic curriculum, click below to review only the specific modules you missed during this assessment.
                 </p>
               </div>
 
               <div className="flex items-center gap-2 flex-shrink-0">
-                <Link to={`/subject/${id || 'os'}/plan?filter=weak`}>
+                <Link to={`/subject/${subjectId}/plan?filter=weak`}>
                   <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs shadow-sm gap-1.5 whitespace-nowrap">
                     <Target className="w-3.5 h-3.5" />
                     <span>Open Filtered Plan</span>
@@ -832,7 +844,7 @@ const AssessmentPage = () => {
 
                     <button
                       onClick={() => handleAskChatbot(
-                        `I missed this interview question on ${q.topic || 'Operating Systems'}: "${q.questionText}". The correct technical answer is "${q.options[q.correctOption]}". Can you explain the core mechanism, why the alternatives fail, and provide a concrete real-world analogy?`
+                        `I missed this interview question on ${q.topic || subject.name}: "${q.questionText}". The correct technical answer is "${q.options[q.correctOption]}". Can you explain the core mechanism, why the alternatives fail, and provide a concrete real-world analogy?`
                       )}
                       className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 hover:underline cursor-pointer bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 rounded border border-emerald-200/80 dark:border-emerald-800/80 transition-colors w-fit"
                     >
@@ -910,7 +922,7 @@ const AssessmentPage = () => {
       <div className="space-y-3">
         <div className="flex items-center justify-between text-xs text-zinc-500">
           <Link 
-            to={topicId ? `/subject/${id || 'os'}/plan` : `/subject/${id || 'os'}`} 
+            to={topicId ? `/subject/${subjectId}/plan` : `/subject/${subjectId}`} 
             className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Exit Test

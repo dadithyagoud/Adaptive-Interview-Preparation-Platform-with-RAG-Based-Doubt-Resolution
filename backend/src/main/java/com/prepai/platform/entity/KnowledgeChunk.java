@@ -7,16 +7,19 @@ import jakarta.persistence.*;
 public class KnowledgeChunk {
 
     @Id
-    @Column(length = 30)
-    private String id; // e.g. 'os-1', 'os-2'
+    @Column(length = 64)
+    private String id; // e.g. 'os-mod-1-concept-1'
 
     @Column(nullable = false, length = 20)
     private String subjectId;
 
+    @Column(length = 40)
+    private String topicId;
+
     @Column(nullable = false, length = 100)
     private String topic;
 
-    @Column(length = 50)
+    @Column(length = 100)
     private String section;
 
     @Column(nullable = false, length = 150)
@@ -27,6 +30,9 @@ public class KnowledgeChunk {
 
     @Column(columnDefinition = "TEXT")
     private String keyConcepts;
+
+    @Column(length = 64)
+    private String sourceId;
 
     public KnowledgeChunk() {}
 
@@ -94,5 +100,21 @@ public class KnowledgeChunk {
 
     public void setKeyConcepts(String keyConcepts) {
         this.keyConcepts = keyConcepts;
+    }
+
+    public String getTopicId() {
+        return topicId;
+    }
+
+    public void setTopicId(String topicId) {
+        this.topicId = topicId;
+    }
+
+    public String getSourceId() {
+        return sourceId;
+    }
+
+    public void setSourceId(String sourceId) {
+        this.sourceId = sourceId;
     }
 }

@@ -14,6 +14,7 @@ public class StudyPlanTopicDto {
     private int questionCount;
     private boolean completed;
     private boolean recommendedFocus;
+    private String sourceId;
 
     public StudyPlanTopicDto() {}
 
@@ -111,5 +112,13 @@ public class StudyPlanTopicDto {
 
     public void setRecommendedFocus(boolean recommendedFocus) {
         this.recommendedFocus = recommendedFocus;
+    }
+
+    public String getSourceId() {
+        return sourceId;
+    }
+
+    public void setSourceId(String sourceId) {
+        this.sourceId = sourceId;
     }
 }

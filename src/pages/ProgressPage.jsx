@@ -1,50 +1,29 @@
 import { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useProgress } from '../context/ProgressContext';
-import { subjects } from '../mockData/subjects';
-import { osModules } from '../mockData/osCurriculum';
-import { companies } from '../mockData/companies';
+import {
+  formatModuleBadge,
+  getAllLiveModules,
+  getLiveSubjects,
+  getSubjectById,
+  getSubjectClusters,
+  getSubjectModules,
+  inferSubjectFromTopicId
+} from '../mockData/curriculumRegistry';
 import { Button } from '../components/common/Button';
 import { TopicDetailModal } from '../components/common/TopicDetailModal';
 import { 
   CheckCircle2, Target, ArrowRight, ArrowLeft, RotateCcw, 
   AlertTriangle, Sparkles, BookOpen, Clock, Award, 
-  TrendingUp, BarChart3, ShieldCheck, ChevronRight, 
-  RefreshCw, Layers, Check, ExternalLink, Zap
+  TrendingUp, ShieldCheck, ChevronRight, 
+  RefreshCw, Layers, Zap
 } from 'lucide-react';
 
-const moduleClusters = [
-  {
-    id: 'arch',
-    title: 'System Architecture & Processes',
-    subtitle: 'Dual-mode execution, syscalls, process lifecycle, PCBs, and threading models',
-    moduleIds: ['os-mod-1', 'os-mod-2', 'os-mod-3', 'os-mod-4', 'os-mod-5']
-  },
-  {
-    id: 'cpu-sync',
-    title: 'CPU Scheduling & Concurrency',
-    subtitle: 'Preemptive scheduling, critical section, mutex, semaphores, and classic sync',
-    moduleIds: ['os-mod-6', 'os-mod-7', 'os-mod-8', 'os-mod-9', 'os-mod-10']
-  },
-  {
-    id: 'mem-deadlock',
-    title: 'Deadlocks & Virtual Memory',
-    subtitle: "Deadlock prevention, Banker's algorithm, paging hardware, TLB, and page replacement",
-    moduleIds: ['os-mod-11', 'os-mod-12', 'os-mod-13', 'os-mod-14', 'os-mod-15']
-  },
-  {
-    id: 'storage-adv',
-    title: 'Storage & Advanced Systems',
-    subtitle: 'Thrashing, working set model, inode directory structures, disk scheduling, and security',
-    moduleIds: ['os-mod-16', 'os-mod-17', 'os-mod-18', 'os-mod-19', 'os-mod-20']
-  }
-];
-
 const companyBenchmarks = {
-  product: { target: 85, label: 'FAANG / Tier-1 Product', req: 'Rigorous Concurrency, Paging & Scheduling' },
-  fintech: { target: 80, label: 'FinTech & Low Latency', req: 'Kernel Internals, Multi-threading & Memory Model' },
-  startup: { target: 75, label: 'High-Growth Tech Startup', req: 'Practical System Calls, Process Isolation & IPC' },
-  service: { target: 60, label: 'Mass Recruiter / IT Services', req: 'Core CS Foundations & Basic OS Terminology' }
+  product: { target: 85, label: 'FAANG / Tier-1 Product', req: 'Rigorous Concurrency, Indexing, Networking & LLD' },
+  fintech: { target: 80, label: 'FinTech & Low Latency', req: 'Kernel Internals, Transactions, MVCC & Thread Safety' },
+  startup: { target: 75, label: 'High-Growth Tech Startup', req: 'Practical System Calls, APIs, SQL & Clean Patterns' },
+  service: { target: 60, label: 'Mass Recruiter / IT Services', req: 'Core CS Foundations across OS, DBMS, CN & OOPs' }
 };
 
 const ProgressPage = () => {
@@ -57,7 +36,6 @@ const ProgressPage = () => {
     selectedCompanyType,
     setSelectedCompanyType,
     overallReadiness, 
-    getSubjectEmphasis,
     assessmentHistory,
     resetProgress
   } = useProgress();
@@ -65,20 +43,36 @@ const ProgressPage = () => {
   const navigate = useNavigate();
   const [selectedModalTopicId, setSelectedModalTopicId] = useState(null);
 
-  // Completed modules count
-  const completedCount = useMemo(() => {
-    return osModules.filter(m => completedTopics[m.id]).length;
-  }, [completedTopics]);
+  const liveSubjects = useMemo(() => getLiveSubjects(), []);
+  const allLiveModules = useMemo(() => getAllLiveModules(), []);
+  const [matrixSubjectId, setMatrixSubjectId] = useState(() => liveSubjects[0]?.id || 'os');
 
-  // Active weak modules: diagnosed weak and not yet marked completed
-  const rawWeakIds = weakTopicIds['os'] || [];
+  const activeMatrixSubject = getSubjectById(matrixSubjectId);
+  const matrixModules = useMemo(() => getSubjectModules(matrixSubjectId), [matrixSubjectId]);
+  const matrixClusters = useMemo(() => getSubjectClusters(matrixSubjectId), [matrixSubjectId]);
+
+  // Completed modules count across all live subjects
+  const completedCount = useMemo(() => {
+    return allLiveModules.filter(m => completedTopics[m.id]).length;
+  }, [allLiveModules, completedTopics]);
+
+  const matrixCompletedCount = useMemo(() => {
+    return matrixModules.filter(m => completedTopics[m.id]).length;
+  }, [matrixModules, completedTopics]);
+
+  // Active weak modules across all subjects: diagnosed weak and not yet marked completed
   const activeWeakIds = useMemo(() => {
-    return rawWeakIds.filter(id => !completedTopics[id]);
-  }, [rawWeakIds, completedTopics]);
+    const allWeak = Object.values(weakTopicIds || {}).flat();
+    return Array.from(new Set(allWeak)).filter(id => !completedTopics[id]);
+  }, [weakTopicIds, completedTopics]);
 
   const activeWeakModules = useMemo(() => {
-    return osModules.filter(m => activeWeakIds.includes(m.id));
-  }, [activeWeakIds]);
+    return allLiveModules.filter(m => activeWeakIds.includes(m.id));
+  }, [allLiveModules, activeWeakIds]);
+
+  const matrixWeakCount = useMemo(() => {
+    return matrixModules.filter(m => activeWeakIds.includes(m.id)).length;
+  }, [matrixModules, activeWeakIds]);
 
   // Average test accuracy
   const testAccuracyAvg = useMemo(() => {
@@ -87,13 +81,19 @@ const ProgressPage = () => {
     return Math.round(sum / assessmentHistory.length);
   }, [assessmentHistory]);
 
-  const activeBenchmark = companyBenchmarks[selectedCompanyType] || companyBenchmarks.product;
-  const readinessGap = Math.max(0, activeBenchmark.target - overallReadiness);
+  const benchmarkKey = selectedCompanyType === 'data' ? 'fintech' : selectedCompanyType === 'cloud' ? 'startup' : selectedCompanyType;
+  const activeBenchmark = companyBenchmarks[benchmarkKey] || companyBenchmarks.product;
+  const assessedSubjectSummary = Object.entries(levels || {})
+    .filter(([_, lvl]) => Boolean(lvl))
+    .map(([sid, lvl]) => `${sid.toUpperCase()}: ${lvl.toUpperCase()}`)
+    .join(' · ');
 
-  const handleAskChatbot = (promptText) => {
+  const primaryWeakSubjectId = activeWeakModules[0]?.subjectId || matrixSubjectId || 'os';
+
+  const handleAskChatbot = (promptText, targetSubject = null) => {
     window.dispatchEvent(
       new CustomEvent('prep-ai-open-chat', {
-        detail: { prompt: promptText, subject: 'os', autoSend: true }
+        detail: { prompt: promptText, subject: targetSubject || matrixSubjectId || 'all', autoSend: true }
       })
     );
   };
@@ -190,13 +190,13 @@ const ProgressPage = () => {
               {completedCount}
             </span>
             <span className="text-[11px] text-zinc-400 font-mono">
-              / {osModules.length} Modules
+              / {allLiveModules.length} Modules
             </span>
           </div>
           <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
             <div 
               className="bg-emerald-600 dark:bg-emerald-500 h-full rounded-full transition-all duration-300"
-              style={{ width: `${(completedCount / osModules.length) * 100}%` }}
+              style={{ width: `${allLiveModules.length > 0 ? (completedCount / allLiveModules.length) * 100 : 0}%` }}
             />
           </div>
         </div>
@@ -239,7 +239,7 @@ const ProgressPage = () => {
             </span>
           </div>
           <span className="text-[10px] text-zinc-400 block truncate">
-            {levels['os'] ? `Tier: ${levels['os'].toUpperCase()}` : 'Awaiting diagnostic'}
+            {assessedSubjectSummary || 'Awaiting diagnostic'}
           </span>
         </div>
       </div>
@@ -260,7 +260,7 @@ const ProgressPage = () => {
           </div>
           
           <Link 
-            to="/subject/os/plan?filter=weak"
+            to={`/subject/${primaryWeakSubjectId}/plan?filter=weak`}
             className="text-xs text-amber-600 dark:text-amber-400 hover:underline font-medium inline-flex items-center gap-1"
           >
             <span>Adaptive Study Plan</span>
@@ -270,60 +270,66 @@ const ProgressPage = () => {
 
         {activeWeakModules.length > 0 ? (
           <div className="grid sm:grid-cols-2 gap-3.5">
-            {activeWeakModules.map((mod) => (
-              <div 
-                key={mod.id}
-                className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-gradient-to-br from-amber-50/40 via-white to-white dark:from-amber-950/20 dark:via-zinc-900/60 dark:to-zinc-900/60 flex flex-col justify-between space-y-3 shadow-2xs"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-mono text-amber-700 dark:text-amber-400 font-semibold uppercase">
-                      {mod.id.replace('os-mod-', 'OS Module ')}
-                    </span>
-                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
-                      Diagnosed Weak
-                    </span>
+            {activeWeakModules.map((mod) => {
+              const modSubject = getSubjectById(mod.subjectId);
+              return (
+                <div 
+                  key={mod.id}
+                  className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-gradient-to-br from-amber-50/40 via-white to-white dark:from-amber-950/20 dark:via-zinc-900/60 dark:to-zinc-900/60 flex flex-col justify-between space-y-3 shadow-2xs"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-mono text-amber-700 dark:text-amber-400 font-semibold uppercase">
+                        {formatModuleBadge(mod.id)}
+                      </span>
+                      <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
+                        Diagnosed Weak
+                      </span>
+                    </div>
+
+                    <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-snug">
+                      {mod.title}
+                    </h3>
+
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                      {mod.overview}
+                    </p>
                   </div>
 
-                  <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-snug">
-                    {mod.title}
-                  </h3>
-
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
-                    {mod.overview}
-                  </p>
-                </div>
-
-                <div className="pt-2 border-t border-amber-100 dark:border-amber-950/60 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => setSelectedModalTopicId(mod.id)}
-                    className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <BookOpen className="w-3 h-3 text-zinc-400" />
-                    <span>Study Notes</span>
-                  </button>
-
-                  <div className="flex items-center gap-1.5">
+                  <div className="pt-2 border-t border-amber-100 dark:border-amber-950/60 flex items-center justify-between gap-2">
                     <button
-                      onClick={() => handleAskChatbot(`Explain ${mod.title} in Operating Systems. I was diagnosed weak in this area during my diagnostic assessment. Give me a clear breakdown, core formulas or architectural principles, and key interview pitfalls.`)}
-                      className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors"
-                      title="Ask AI Tutor to explain this concept"
+                      onClick={() => setSelectedModalTopicId(mod.id)}
+                      className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <BookOpen className="w-3 h-3 text-zinc-400" />
+                      <span>Study Notes</span>
                     </button>
 
-                    <Button 
-                      size="sm" 
-                      onClick={() => navigate(`/subject/os/topic/${mod.id}/assessment`)}
-                      className="text-xs py-1 h-7 bg-amber-600 hover:bg-amber-700 text-white border-none gap-1"
-                    >
-                      <span>Retake Quiz</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleAskChatbot(
+                          `Explain ${mod.title} in ${modSubject.name}. I was diagnosed weak in this area during my diagnostic assessment. Give me a clear breakdown, core principles, and key interview pitfalls.`,
+                          mod.subjectId
+                        )}
+                        className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors"
+                        title="Ask AI Tutor to explain this concept"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </button>
+
+                      <Button 
+                        size="sm" 
+                        onClick={() => navigate(`/subject/${mod.subjectId}/topic/${mod.id}/assessment`)}
+                        className="text-xs py-1 h-7 bg-amber-600 hover:bg-amber-700 text-white border-none gap-1"
+                      >
+                        <span>Retake Quiz</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="p-6 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -334,12 +340,12 @@ const ProgressPage = () => {
                   Zero Active Weak Areas Flagged
                 </h3>
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-400 max-w-lg leading-relaxed">
-                  All diagnostic modules you have taken meet mastery benchmarks. Take a full 30-question diagnostic test to stress-test your knowledge across the entire curriculum.
+                  All diagnostic modules you have taken meet mastery benchmarks. Take a full 30-question diagnostic test to stress-test your knowledge across the curriculum.
                 </p>
               </div>
             </div>
 
-            <Link to="/subject/os/assessment">
+            <Link to={`/subject/${matrixSubjectId}/assessment`}>
               <Button size="sm" variant="outline" className="text-xs whitespace-nowrap">
                 <span>Start New Diagnostic</span>
                 <ArrowRight className="w-3 h-3 ml-1" />
@@ -349,40 +355,60 @@ const ProgressPage = () => {
         )}
       </div>
 
-      {/* SECTION 2: 20-MODULE CURRICULUM MASTERY MATRIX */}
+      {/* SECTION 2: CURRICULUM MASTERY MATRIX */}
       <div className="p-6 rounded-xl bg-white dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800/80 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-zinc-500" />
               <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
-                Operating Systems Curriculum Mastery Matrix
+                {activeMatrixSubject.name} Mastery Matrix
               </h2>
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Interactive 20-module cluster map. Click any module to view notes or take its modular quiz.
+              Interactive {matrixModules.length}-module cluster map. Click any module to view notes or take its modular quiz.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 text-[11px] font-mono">
-            <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" /> Mastered ({completedCount})
-            </span>
-            <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-              <span className="w-2 h-2 rounded-full bg-amber-500" /> Weak ({activeWeakIds.length})
-            </span>
-            <span className="flex items-center gap-1.5 text-zinc-400">
-              <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-700" /> Pending ({osModules.length - completedCount})
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {liveSubjects.length > 1 && (
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800/70 border border-zinc-200/70 dark:border-zinc-700/70">
+                {liveSubjects.map(subj => (
+                  <button
+                    key={subj.id}
+                    onClick={() => setMatrixSubjectId(subj.id)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-mono uppercase transition-colors ${
+                      matrixSubjectId === subj.id
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs font-semibold'
+                        : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    {subj.id}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-3 text-[11px] font-mono">
+              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" /> Mastered ({matrixCompletedCount})
+              </span>
+              <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                <span className="w-2 h-2 rounded-full bg-amber-500" /> Weak ({matrixWeakCount})
+              </span>
+              <span className="flex items-center gap-1.5 text-zinc-400">
+                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-700" /> Pending ({Math.max(0, matrixModules.length - matrixCompletedCount)})
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* 4 Category Clusters */}
+        {/* Category Clusters */}
         <div className="space-y-5">
-          {moduleClusters.map((cluster, cIdx) => {
-            const clusterMods = osModules.filter(m => cluster.moduleIds.includes(m.id));
+          {matrixClusters.map((cluster, cIdx) => {
+            const clusterMods = matrixModules.filter(m => cluster.moduleIds.includes(m.id));
             const clusterCompleted = clusterMods.filter(m => completedTopics[m.id]).length;
-            const clusterPct = Math.round((clusterCompleted / clusterMods.length) * 100);
+            const clusterPct = clusterMods.length > 0 ? Math.round((clusterCompleted / clusterMods.length) * 100) : 0;
 
             return (
               <div 
@@ -437,7 +463,7 @@ const ProgressPage = () => {
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-[9px] font-mono text-zinc-400 uppercase">
-                            {mod.id.replace('os-mod-', 'MOD ')}
+                            {mod.id.replace(/^(os|dbms|cn|oops)-mod-/i, 'MOD ')}
                           </span>
                           {isDone ? (
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -538,7 +564,7 @@ const ProgressPage = () => {
                     className="w-full text-xs h-7 gap-1 justify-center"
                     onClick={() => {
                       if (setSelectedCompanyType) setSelectedCompanyType(typeKey);
-                      navigate(`/subject/os/assessment?mode=company&company=${typeKey}`);
+                      navigate(`/subject/${matrixSubjectId}/assessment?mode=company&company=${typeKey}`);
                     }}
                   >
                     <Zap className="w-3 h-3 text-amber-500" />
@@ -566,7 +592,7 @@ const ProgressPage = () => {
             </p>
           </div>
 
-          <Link to="/subject/os/assessment">
+          <Link to={`/subject/${matrixSubjectId}/assessment`}>
             <Button size="sm" className="text-xs gap-1.5">
               <span>Take Assessment</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -581,13 +607,14 @@ const ProgressPage = () => {
               const formattedDate = dateObj.toLocaleDateString(undefined, { 
                 month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' 
               });
+              const itemSubjectId = item.subjectId || inferSubjectFromTopicId(item.topicId);
 
               return (
                 <div key={item.id || idx} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        {item.topicTitle || `${item.subjectName || 'Operating Systems'} Assessment`}
+                        {item.topicTitle || `${item.subjectName || getSubjectById(itemSubjectId).name} Assessment`}
                       </span>
                       {item.isTopicTest && (
                         <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
@@ -615,9 +642,9 @@ const ProgressPage = () => {
                       variant="outline" 
                       onClick={() => {
                         if (item.topicId) {
-                          navigate(`/subject/os/topic/${item.topicId}/assessment`);
+                          navigate(`/subject/${itemSubjectId}/topic/${item.topicId}/assessment`);
                         } else {
-                          navigate('/subject/os/assessment');
+                          navigate(`/subject/${itemSubjectId}/assessment`);
                         }
                       }}
                       className="text-xs h-7 px-2.5"
@@ -633,7 +660,7 @@ const ProgressPage = () => {
         ) : (
           <div className="py-8 text-center text-xs text-zinc-400 space-y-2">
             <p>No tests taken yet. Complete your first diagnostic assessment to generate your personalized analytics.</p>
-            <Link to="/subject/os/assessment">
+            <Link to={`/subject/${matrixSubjectId}/assessment`}>
               <Button size="sm">Start Assessment</Button>
             </Link>
           </div>
@@ -643,12 +670,12 @@ const ProgressPage = () => {
       {/* Footer Controls: Reset & Quick Actions */}
       <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-zinc-200/80 dark:border-zinc-800/80">
         <div className="flex items-center gap-2">
-          <Link to="/subject/os/plan">
+          <Link to={`/subject/${matrixSubjectId}/plan`}>
             <Button variant="outline" size="sm" className="text-xs">
               <BookOpen className="w-3.5 h-3.5 mr-1" /> View Full Curriculum
             </Button>
           </Link>
-          <Link to="/subject/os/assessment">
+          <Link to={`/subject/${matrixSubjectId}/assessment`}>
             <Button size="sm" className="text-xs">
               <Zap className="w-3.5 h-3.5 mr-1" /> Retake Diagnostic
             </Button>

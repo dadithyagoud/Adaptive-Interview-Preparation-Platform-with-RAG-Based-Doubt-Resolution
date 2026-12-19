@@ -60,3 +60,6 @@ ehthumbs.db
 .gemini/
 .agents/
 
+# Local Planning Docs
+docs/EXECUTION_PLAN.md
+

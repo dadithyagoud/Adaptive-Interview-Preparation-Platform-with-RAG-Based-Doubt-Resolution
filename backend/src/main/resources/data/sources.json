@@ -1,0 +1,242 @@
+[
+  {
+    "id": "prepai-curated-interview-bank",
+    "title": "PrepAI Curated Interview Bank",
+    "authors": "PrepAI Engineering Curriculum Team",
+    "editionOrVersion": "2026 Curated Release",
+    "type": "curated_bank",
+    "url": "",
+    "subjectTags": ["os", "dbms", "cn", "oops"],
+    "notes": "Original interview-oriented questions, practical scenario prompts, and structured revision notes authored from SDE interview domain knowledge."
+  },
+  {
+    "id": "ostep",
+    "title": "Operating Systems: Three Easy Pieces (OSTEP)",
+    "authors": "Remzi H. Arpaci-Dusseau, Andrea C. Arpaci-Dusseau",
+    "editionOrVersion": "v1.10",
+    "type": "textbook",
+    "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+    "subjectTags": ["os"],
+    "notes": "Open textbook reference for virtualization, CPU scheduling, concurrency, paging, and persistence."
+  },
+  {
+    "id": "silberschatz-osc-10e",
+    "title": "Operating System Concepts",
+    "authors": "Abraham Silberschatz, Peter B. Galvin, Greg Gagne",
+    "editionOrVersion": "10th Edition",
+    "type": "textbook",
+    "url": "https://codex.cs.yale.edu/avi/os-book/OS10/",
+    "subjectTags": ["os"],
+    "notes": "Standard university textbook reference for process lifecycle, scheduling metrics, deadlocks, and virtual memory."
+  },
+  {
+    "id": "tanenbaum-mos-4e",
+    "title": "Modern Operating Systems",
+    "authors": "Andrew S. Tanenbaum, Herbert Bos",
+    "editionOrVersion": "4th Edition",
+    "type": "textbook",
+    "url": "",
+    "subjectTags": ["os"],
+    "notes": "Reference for monolithic vs microkernel architecture, IPC, deadlock modeling, and file systems."
+  },
+  {
+    "id": "love-lkd-3e",
+    "title": "Linux Kernel Development",
+    "authors": "Robert Love",
+    "editionOrVersion": "3rd Edition",
+    "type": "textbook",
+    "url": "",
+    "subjectTags": ["os"],
+    "notes": "Reference for Linux task_struct, process scheduling, interrupt top/bottom halves, and kernel synchronization."
+  },
+  {
+    "id": "linux-man-pages",
+    "title": "Linux Programmer's Manual (man-pages)",
+    "authors": "Linux man-pages Project",
+    "editionOrVersion": "Linux 6.x",
+    "type": "official_docs",
+    "url": "https://man7.org/linux/man-pages/",
+    "subjectTags": ["os"],
+    "notes": "Authoritative reference for Linux/POSIX syscalls including fork, execve, waitpid, mmap, pipe, epoll, and fsync."
+  },
+  {
+    "id": "linux-kernel-docs",
+    "title": "The Linux Kernel Documentation",
+    "authors": "Linux Kernel Community",
+    "editionOrVersion": "Linux 6.x",
+    "type": "official_docs",
+    "url": "https://docs.kernel.org/",
+    "subjectTags": ["os"],
+    "notes": "Official kernel subsystem documentation covering CFS scheduler, VFS, memory management, and block multi-queue I/O."
+  },
+  {
+    "id": "posix-1003",
+    "title": "POSIX.1-2017 (IEEE Std 1003.1)",
+    "authors": "IEEE and The Open Group",
+    "editionOrVersion": "IEEE Std 1003.1-2017",
+    "type": "standard",
+    "url": "https://pubs.opengroup.org/onlinepubs/9699919799/",
+    "subjectTags": ["os"],
+    "notes": "Standard specification for POSIX threads (pthreads), IPC, and synchronization primitives."
+  },
+  {
+    "id": "silberschatz-dbsc-7e",
+    "title": "Database System Concepts",
+    "authors": "Abraham Silberschatz, Henry F. Korth, S. Sudarshan",
+    "editionOrVersion": "7th Edition",
+    "type": "textbook",
+    "url": "https://www.db-book.com/",
+    "subjectTags": ["dbms"],
+    "notes": "Standard textbook reference for relational design, ER modeling, normalization, B+ tree indexing, WAL recovery, and 2PL."
+  },
+  {
+    "id": "ramakrishnan-dbms-3e",
+    "title": "Database Management Systems",
+    "authors": "Raghu Ramakrishnan, Johannes Gehrke",
+    "editionOrVersion": "3rd Edition",
+    "type": "textbook",
+    "url": "",
+    "subjectTags": ["dbms"],
+    "notes": "Reference for relational algebra, query optimization, join algorithms, and ARIES crash recovery."
+  },
+  {
+    "id": "kleppmann-ddia",
+    "title": "Designing Data-Intensive Applications",
+    "authors": "Martin Kleppmann",
+    "editionOrVersion": "1st Edition",
+    "type": "textbook",
+    "url": "https://dataintensive.net/",
+    "subjectTags": ["dbms"],
+    "notes": "Reference for storage engines (B-trees vs LSM-trees), snapshot isolation, write skew, replication, partitioning, and distributed transactions."
+  },
+  {
+    "id": "postgresql-docs",
+    "title": "PostgreSQL Official Documentation",
+    "authors": "PostgreSQL Global Development Group",
+    "editionOrVersion": "PostgreSQL 17",
+    "type": "official_docs",
+    "url": "https://www.postgresql.org/docs/current/",
+    "subjectTags": ["dbms"],
+    "notes": "Authoritative documentation for SQL window functions, CTEs, EXPLAIN ANALYZE, MVCC, VACUUM, and isolation levels."
+  },
+  {
+    "id": "mysql-innodb-docs",
+    "title": "MySQL InnoDB Storage Engine Documentation",
+    "authors": "Oracle / MySQL Documentation Team",
+    "editionOrVersion": "MySQL 8.4",
+    "type": "official_docs",
+    "url": "https://dev.mysql.com/doc/refman/8.4/en/innodb-storage-engine.html",
+    "subjectTags": ["dbms"],
+    "notes": "Official documentation covering InnoDB clustered primary indexes, secondary index lookups, gap/next-key locks, and redo/undo logs."
+  },
+  {
+    "id": "sql-standard-iso-9075",
+    "title": "ISO/IEC 9075 Database Language SQL",
+    "authors": "ISO/IEC JTC 1/SC 32",
+    "editionOrVersion": "SQL:2023",
+    "type": "standard",
+    "url": "https://www.iso.org/standard/76583.html",
+    "subjectTags": ["dbms"],
+    "notes": "Standard specification for SQL query semantics, three-valued NULL logic, joins, and transaction isolation levels."
+  },
+  {
+    "id": "kurose-ross-8e",
+    "title": "Computer Networking: A Top-Down Approach",
+    "authors": "James F. Kurose, Keith W. Ross",
+    "editionOrVersion": "8th Edition",
+    "type": "textbook",
+    "url": "https://gaia.cs.umass.edu/kurose_ross/online_lectures.htm",
+    "subjectTags": ["cn"],
+    "notes": "Standard textbook reference for packet switching, HTTP/DNS, TCP congestion control, IP/CIDR subnetting, OSPF/BGP, and link-layer MAC/ARP."
+  },
+  {
+    "id": "tanenbaum-cn-6e",
+    "title": "Computer Networks",
+    "authors": "Andrew S. Tanenbaum, Nick Feamster, David J. Wetherall",
+    "editionOrVersion": "6th Edition",
+    "type": "textbook",
+    "url": "",
+    "subjectTags": ["cn"],
+    "notes": "Reference for OSI vs TCP/IP layered models, framing, CRC, ARQ sliding windows, and switching architectures."
+  },
+  {
+    "id": "rfc-tcp-ip-suite",
+    "title": "IETF Internet Standards (IP, TCP, DNS, HTTP, TLS RFCs)",
+    "authors": "Internet Engineering Task Force (IETF)",
+    "editionOrVersion": "RFC 791 / 9293 / 1035 / 9110 / 9113 / 8446",
+    "type": "standard",
+    "url": "https://www.rfc-editor.org/",
+    "subjectTags": ["cn"],
+    "notes": "Authoritative protocol specifications for IPv4/ICMP, TCP state machine, DNS resolution, HTTP/1.1-2-3, and TLS 1.3."
+  },
+  {
+    "id": "mdn-http-web-docs",
+    "title": "MDN Web Docs: HTTP, CORS & Web Security",
+    "authors": "Mozilla / MDN Contributors",
+    "editionOrVersion": "Living Standard",
+    "type": "official_docs",
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+    "subjectTags": ["cn"],
+    "notes": "Developer documentation covering HTTP methods, status codes, caching headers, CORS preflight, WebSockets, and TLS."
+  },
+  {
+    "id": "cloudflare-learning-networking",
+    "title": "Cloudflare Learning Center: Networking, DNS, TLS & Load Balancing",
+    "authors": "Cloudflare",
+    "editionOrVersion": "2026 Reference",
+    "type": "official_docs",
+    "url": "https://www.cloudflare.com/learning/",
+    "subjectTags": ["cn"],
+    "notes": "Practical reference for BGP, Anycast, DNS hierarchy, TLS handshakes, L4/L7 load balancing, CDNs, and DDoS mitigation."
+  },
+  {
+    "id": "gof-design-patterns",
+    "title": "Design Patterns: Elements of Reusable Object-Oriented Software",
+    "authors": "Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides",
+    "editionOrVersion": "1st Edition",
+    "type": "textbook",
+    "url": "",
+    "subjectTags": ["oops"],
+    "notes": "Foundational catalog of Creational, Structural, and Behavioral design patterns and 'favor object composition over class inheritance'."
+  },
+  {
+    "id": "effective-java-3e",
+    "title": "Effective Java",
+    "authors": "Joshua Bloch",
+    "editionOrVersion": "3rd Edition",
+    "type": "textbook",
+    "url": "",
+    "subjectTags": ["oops"],
+    "notes": "Industry standard reference for Builders, Singletons, equals/hashCode contracts, immutability, generics (PECS), composition, and exceptions."
+  },
+  {
+    "id": "martin-clean-architecture",
+    "title": "Clean Architecture: A Craftsman's Guide to Software Structure and Design",
+    "authors": "Robert C. Martin",
+    "editionOrVersion": "1st Edition",
+    "type": "textbook",
+    "url": "",
+    "subjectTags": ["oops"],
+    "notes": "Reference for SOLID design principles (SRP, OCP, LSP, ISP, DIP), dependency boundaries, and maintainable modular LLD."
+  },
+  {
+    "id": "oracle-java-docs",
+    "title": "The Java Tutorials & Language Specification",
+    "authors": "Oracle",
+    "editionOrVersion": "Java 21 LTS",
+    "type": "official_docs",
+    "url": "https://docs.oracle.com/javase/tutorial/java/concepts/",
+    "subjectTags": ["oops"],
+    "notes": "Official documentation for classes, interfaces, inheritance, generics, records, try-with-resources, and exception semantics."
+  },
+  {
+    "id": "cppreference-oop",
+    "title": "cppreference: C++ Classes, Polymorphism & RAII",
+    "authors": "cppreference Contributors",
+    "editionOrVersion": "C++20 / C++23",
+    "type": "official_docs",
+    "url": "https://en.cppreference.com/w/cpp/language/classes",
+    "subjectTags": ["oops"],
+    "notes": "Authoritative C++ reference for copy/move constructors, destructors, RAII, virtual functions/vtables, and virtual inheritance."
+  }
+]

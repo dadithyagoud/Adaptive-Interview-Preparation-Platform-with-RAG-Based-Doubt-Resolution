@@ -1,3 +1,5 @@
+import { inferSubjectFromTopicId } from '../mockData/curriculumRegistry';
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
 
 /**
@@ -88,11 +90,12 @@ export const apiService = {
     return request(`/assessments/topic/${topicId}/questions?count=${count}`, { method: 'GET' });
   },
 
-  async submitTopicAssessment(topicId, answers, durationSeconds = 600) {
+  async submitTopicAssessment(topicId, answers, durationSeconds = 600, subjectId = null) {
+    const resolvedSubjectId = subjectId || inferSubjectFromTopicId(topicId);
     return request(`/assessments/topic/${topicId}/submit`, {
       method: 'POST',
       body: JSON.stringify({
-        subjectId: 'os',
+        subjectId: resolvedSubjectId,
         answers,
         durationSeconds,
       }),

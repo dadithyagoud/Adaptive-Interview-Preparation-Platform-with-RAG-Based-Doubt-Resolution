@@ -1,13 +1,54 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { 
-  X, Send, BookOpen, Key, Check, 
+import {
+  X, Key, Check, BookOpen,
   ChevronDown, ChevronUp, RefreshCw, Terminal, ArrowUp
 } from 'lucide-react';
 import { askRagChatbot } from '../../services/ragService';
+import { useAuth } from '../../context/AuthContext';
+import { useProgress } from '../../context/ProgressContext';
+
+function renderInlineMarkdown(line, keyPrefix) {
+  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-zinc-900 dark:text-zinc-100">{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={`${keyPrefix}-${idx}`} className="px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[11px]">{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={`${keyPrefix}-${idx}`} className="italic">{part.slice(1, -1)}</em>;
+    }
+    return <span key={`${keyPrefix}-${idx}`}>{part}</span>;
+  });
+}
+
+function FormattedText({ text }) {
+  if (!text) return null;
+  const lines = text.split('\n');
+  return (
+    <div className="space-y-1.5">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) return null;
+        if (trimmed === '---') {
+          return <hr key={idx} className="border-zinc-200 dark:border-zinc-800 my-1" />;
+        }
+        if (trimmed.startsWith('### ')) {
+          return <div key={idx} className="font-semibold text-zinc-900 dark:text-zinc-100">{renderInlineMarkdown(trimmed.slice(4), idx)}</div>;
+        }
+        return <p key={idx} className="leading-relaxed">{renderInlineMarkdown(line, idx)}</p>;
+      })}
+    </div>
+  );
+}
 
 export const ChatWidget = () => {
   const location = useLocation();
+  const { user } = useAuth();
+  const { completedTopics, weakTopicIds, selectedCompanyType, levels, assessmentHistory } = useProgress();
+
   const [isSuppressed, setIsSuppressed] = useState(() => Boolean(window.__prepAiChatSuppressed));
   const [isOpen, setIsOpen] = useState(false);
   const [subjectFilter, setSubjectFilter] = useState('all');
@@ -15,7 +56,7 @@ export const ChatWidget = () => {
     {
       id: 'welcome',
       isBot: true,
-      text: "Hello! I am PrepAI. Ask me any conceptual question on **Operating Systems, DBMS, Computer Networks, or OOPs**. Responses are grounded in verified course notes to eliminate hallucination.",
+      text: "Hi! Ask me any question on **OS, DBMS, CN, or OOPs**, or ask **\"What should I study next?\"**. Add \"with sources\" anytime if you want textbook citations.",
       grounded: true,
       sources: []
     }
@@ -23,11 +64,21 @@ export const ChatWidget = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [expandedSources, setExpandedSources] = useState({});
+  const [expandedDetails, setExpandedDetails] = useState({});
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState(() => localStorage.getItem('prep_ai_gemini_key') || '');
   const [apiKeySaved, setApiKeySaved] = useState(false);
 
   const messagesEndRef = useRef(null);
+
+  const studentContext = useMemo(() => ({
+    userName: user?.name || null,
+    targetCompany: selectedCompanyType || user?.targetCompany || 'product',
+    completedTopicIds: Object.keys(completedTopics || {}),
+    weakTopicIds: Object.values(weakTopicIds || {}).flat(),
+    levels,
+    latestPercentage: assessmentHistory?.[0]?.percentage ?? null
+  }), [user, selectedCompanyType, completedTopics, weakTopicIds, levels, assessmentHistory]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -39,7 +90,6 @@ export const ChatWidget = () => {
     }
   }, [messages, isOpen]);
 
-  // Listen for suppression toggles (e.g. while taking active assessment tests)
   useEffect(() => {
     const handleToggle = (e) => {
       const { visible } = e.detail || {};
@@ -53,7 +103,6 @@ export const ChatWidget = () => {
     return () => window.removeEventListener('prep-ai-toggle-chat-visibility', handleToggle);
   }, []);
 
-  // Failsafe: Reset suppression when navigating away from assessment routes
   useEffect(() => {
     if (!location.pathname.includes('/assessment')) {
       setIsSuppressed(false);
@@ -61,7 +110,7 @@ export const ChatWidget = () => {
     }
   }, [location.pathname]);
 
-  const executeSend = async (questionText, filter) => {
+  const executeSend = useCallback(async (questionText, filter) => {
     const textToSend = (questionText !== undefined ? questionText : input).trim();
     if (!textToSend || isLoading) return;
 
@@ -76,24 +125,24 @@ export const ChatWidget = () => {
     setIsLoading(true);
 
     try {
-      const result = await askRagChatbot(textToSend, activeFilter);
+      const result = await askRagChatbot(textToSend, activeFilter, studentContext);
       setMessages(prev => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           text: result.text,
+          details: result.details || null,
           isBot: true,
           grounded: result.grounded,
-          sources: result.sources || [],
-          model: result.model
+          sources: result.sources || []
         }
       ]);
-    } catch (err) {
+    } catch {
       setMessages(prev => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
-          text: "An error occurred while retrieving course context. Please try again.",
+          text: 'Something went wrong while fetching your answer. Please try again.',
           isBot: true,
           grounded: false,
           sources: []
@@ -102,7 +151,7 @@ export const ChatWidget = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [input, isLoading, subjectFilter, studentContext]);
 
   const handleSend = (e) => {
     if (e) e.preventDefault();
@@ -126,7 +175,7 @@ export const ChatWidget = () => {
     };
     window.addEventListener('prep-ai-open-chat', handleOpenChatWithPrompt);
     return () => window.removeEventListener('prep-ai-open-chat', handleOpenChatWithPrompt);
-  }, [subjectFilter, isLoading, isSuppressed]);
+  }, [subjectFilter, isSuppressed, executeSend]);
 
   const handleSaveApiKey = () => {
     if (apiKeyInput.trim()) {
@@ -145,11 +194,16 @@ export const ChatWidget = () => {
     setExpandedSources(prev => ({ ...prev, [msgId]: !prev[msgId] }));
   };
 
+  const toggleDetails = (msgId) => {
+    setExpandedDetails(prev => ({ ...prev, [msgId]: !prev[msgId] }));
+  };
+
   const suggestionChips = [
-    { label: 'Paging vs Segmentation', query: 'What is the difference between Paging and Segmentation in OS?', sub: 'os' },
-    { label: 'ACID in DBMS', query: 'Explain ACID properties in database systems with an example', sub: 'dbms' },
-    { label: 'TCP 3-Way Handshake', query: 'How does the TCP 3-way handshake work?', sub: 'cn' },
-    { label: 'SOLID Principles', query: 'Explain the 5 SOLID principles in OOP with examples', sub: 'oops' }
+    { label: 'What should I study next?', query: 'What should I study next?', sub: 'os' },
+    { label: 'What is CPU scheduling?', query: 'What is CPU scheduling?', sub: 'os' },
+    { label: 'Mutex vs Semaphore', query: 'What is the difference between a Mutex and a Binary Semaphore?', sub: 'os' },
+    { label: 'ACID in DBMS', query: 'What are ACID properties in DBMS?', sub: 'dbms' },
+    { label: 'TCP 3-Way Handshake', query: 'How does TCP 3-way handshake work?', sub: 'cn' }
   ];
 
   if (isSuppressed) {
@@ -158,7 +212,6 @@ export const ChatWidget = () => {
 
   return (
     <div className="fixed bottom-4 right-4 z-50">
-      {/* Floating Trigger Capsule */}
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
@@ -167,22 +220,17 @@ export const ChatWidget = () => {
         >
           <Terminal className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>Ask PrepAI</span>
-          <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">RAG</span>
         </button>
       )}
 
-      {/* Main Chat Interface Window */}
       {isOpen && (
-        <div className="w-[92vw] sm:w-[390px] h-[520px] max-h-[82vh] bg-white dark:bg-zinc-950 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
-          
+        <div className="w-[92vw] sm:w-[400px] h-[520px] max-h-[82vh] bg-white dark:bg-zinc-950 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+
           {/* Header */}
           <div className="px-3.5 py-2.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
                 PrepAI Assistant
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-850 text-zinc-500 border border-zinc-200/60 dark:border-zinc-800">
-                Grounded
               </span>
             </div>
 
@@ -210,12 +258,11 @@ export const ChatWidget = () => {
             </div>
           </div>
 
-          {/* Optional API Key Panel */}
           {showApiKeyModal && (
             <div className="p-3 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-xs space-y-1.5 animate-in slide-in-from-top-1 duration-150">
               <span className="font-medium text-zinc-800 dark:text-zinc-200 text-[11px]">Optional: Live Gemini Key</span>
               <p className="text-[11px] text-zinc-500 leading-relaxed">
-                By default, the RAG engine uses local grounded retrieval. Provide a free Gemini API key to enable live LLM generation:
+                Provide a Gemini API key to enable live LLM responses when offline:
               </p>
               <div className="flex gap-1.5 pt-0.5">
                 <input
@@ -258,24 +305,34 @@ export const ChatWidget = () => {
             {messages.map((msg) => (
               <div key={msg.id} className={`flex flex-col ${msg.isBot ? 'items-start' : 'items-end'}`}>
                 <div
-                  className={`max-w-[88%] leading-relaxed ${
+                  className={`max-w-[90%] leading-relaxed ${
                     msg.isBot
-                      ? 'text-zinc-800 dark:text-zinc-200 space-y-1'
+                      ? 'text-zinc-800 dark:text-zinc-200 space-y-1.5'
                       : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-3 py-2'
                   }`}
                 >
-                  <div className="whitespace-pre-line">
-                    {msg.text}
-                  </div>
+                  {msg.isBot ? <FormattedText text={msg.text} /> : <div>{msg.text}</div>}
 
-                  {msg.model && (
-                    <div className="text-[10px] text-zinc-400 font-mono pt-1">
-                      via {msg.model}
+                  {msg.isBot && msg.details && (
+                    <div className="pt-1">
+                      <button
+                        onClick={() => toggleDetails(msg.id)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                      >
+                        <span>{expandedDetails[msg.id] ? 'Hide deeper context' : 'Show deeper context'}</span>
+                        {expandedDetails[msg.id] ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                      </button>
+
+                      {expandedDetails[msg.id] && (
+                        <div className="mt-1.5 p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                          <FormattedText text={msg.details} />
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
 
-                {/* Grounded Citations Chip */}
+                {/* RAG Sources (only shown when RAG/sources mode was requested) */}
                 {msg.isBot && msg.sources && msg.sources.length > 0 && (
                   <div className="mt-1">
                     <button
@@ -283,18 +340,23 @@ export const ChatWidget = () => {
                       className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 font-mono py-0.5 transition-colors"
                     >
                       <BookOpen className="w-3 h-3 text-zinc-400" />
-                      <span>{msg.sources.length} Grounded {msg.sources.length === 1 ? 'Chunk' : 'Chunks'}</span>
+                      <span>{msg.sources.length} Verified {msg.sources.length === 1 ? 'Source' : 'Sources'}</span>
                       {expandedSources[msg.id] ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                     </button>
 
                     {expandedSources[msg.id] && (
                       <div className="mt-1 p-2 rounded border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 space-y-1.5 text-[10px]">
                         {msg.sources.map((src, idx) => (
-                          <div key={idx} className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                              [{src.subject.toUpperCase()}] {src.title}
-                            </span>
-                            <span className="font-mono text-zinc-400">{src.confidence}%</span>
+                          <div key={idx} className="flex flex-col gap-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                                [{String(src.subject || 'CS').toUpperCase()}] {src.title}
+                              </span>
+                              <span className="font-mono text-zinc-400">{src.confidence}%</span>
+                            </div>
+                            {src.section && (
+                              <span className="text-zinc-500 dark:text-zinc-400">{src.section}</span>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -307,7 +369,7 @@ export const ChatWidget = () => {
             {isLoading && (
               <div className="text-zinc-400 text-xs font-mono flex items-center gap-1.5 py-1">
                 <span className="w-1 h-1 bg-zinc-400 rounded-full animate-pulse" />
-                <span>Retrieving course chunks...</span>
+                <span>Thinking...</span>
               </div>
             )}
 
@@ -333,7 +395,7 @@ export const ChatWidget = () => {
           )}
 
           {/* Input Box */}
-          <form 
+          <form
             onSubmit={handleSend}
             className="p-2.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center gap-1.5"
           >
@@ -341,7 +403,7 @@ export const ChatWidget = () => {
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder={`Ask on ${subjectFilter === 'all' ? 'OS, DBMS, CN, or OOPs' : subjectFilter.toUpperCase()}...`}
+              placeholder={`Ask on ${subjectFilter === 'all' ? 'OS, DBMS, CN, OOPs...' : subjectFilter.toUpperCase()}...`}
               className="flex-1 px-3 py-2 text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 transition-colors"
             />
             <button

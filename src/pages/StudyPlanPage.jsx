@@ -1,29 +1,32 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useProgress } from '../context/ProgressContext';
-import { osModules } from '../mockData/osCurriculum';
-import { subjects } from '../mockData/subjects';
+import {
+  getSubjectById,
+  getSubjectModules,
+  getSubjectTracks
+} from '../mockData/curriculumRegistry';
 import { Button } from '../components/common/Button';
 import { TopicDetailModal } from '../components/common/TopicDetailModal';
 import { 
-  CheckCircle2, Circle, ArrowLeft, ChevronRight, GraduationCap, 
-  BookOpen, Sparkles, Layers, Check, Search, Filter, Target, AlertTriangle, ArrowRight
+  CheckCircle2, Circle, ArrowLeft, GraduationCap, 
+  BookOpen, Sparkles, Search, Target, AlertTriangle, ArrowRight
 } from 'lucide-react';
 import apiService from '../services/apiService';
 
 const StudyPlanPage = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const subjectId = (id || 'os').toLowerCase();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterParam = searchParams.get('filter');
 
-  const { levels, completedTopics, toggleTopic, isTopicCompanyPriority, companyDetails, weakTopicIds } = useProgress();
-  const currentSubjectWeakIds = (weakTopicIds && weakTopicIds[id || 'os']) || [];
+  const { completedTopics, toggleTopic, isTopicCompanyPriority, companyDetails, weakTopicIds } = useProgress();
+  const currentSubjectWeakIds = (weakTopicIds && weakTopicIds[subjectId]) || [];
   
   const [selectedTopicId, setSelectedTopicId] = useState(null);
   const [modulesList, setModulesList] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTrackFilter, setActiveTrackFilter] = useState(() => (filterParam === 'weak' ? 'weak' : 'all')); // 'all', 'weak', 'arch', 'sync', 'memory'
+  const [activeTrackFilter, setActiveTrackFilter] = useState(() => (filterParam === 'weak' ? 'weak' : 'all'));
   const [searchQuery, setSearchQuery] = useState('');
 
   // Sync track filter when URL param changes
@@ -46,14 +49,16 @@ const StudyPlanPage = () => {
     }
   };
 
-  const currentLevel = levels[id];
-  const subject = subjects.find(s => s.id === id) || { name: 'Operating Systems', id: 'os' };
+  const subject = getSubjectById(subjectId);
+  const fallbackModules = getSubjectModules(subjectId);
+  const subjectTracks = getSubjectTracks(subjectId, modulesList.length > 0 ? modulesList : fallbackModules);
 
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
+    setActiveTrackFilter(filterParam === 'weak' ? 'weak' : 'all');
 
-    apiService.getStudyPlan(id || 'os')
+    apiService.getStudyPlan(subjectId)
       .then(data => {
         if (isMounted && Array.isArray(data) && data.length > 0) {
           setModulesList(data);
@@ -69,39 +74,43 @@ const StudyPlanPage = () => {
       });
 
     function loadFallback() {
-      if (id === 'os' || !id) {
-        setModulesList(osModules.map((m, idx) => ({
-          ...m,
-          sortOrder: idx + 1,
-          durationMinutes: 15,
-          questionCount: 16,
-          levelTier: idx < 6 ? 'beginner' : (idx < 13 ? 'intermediate' : 'advanced')
-        })));
-      }
+      const localMods = getSubjectModules(subjectId);
+      const total = localMods.length || 15;
+      const bEnd = Math.ceil(total / 3);
+      const iEnd = Math.ceil((total * 2) / 3);
+      setModulesList(localMods.map((m, idx) => ({
+        ...m,
+        sortOrder: idx + 1,
+        durationMinutes: m.durationMinutes || 15,
+        questionCount: 16,
+        levelTier: m.levelTier || (idx < bEnd ? 'beginner' : (idx < iEnd ? 'intermediate' : 'advanced'))
+      })));
     }
 
     return () => { isMounted = false; };
-  }, [id]);
+  }, [subjectId]);
 
   const completedCount = modulesList.filter(t => completedTopics[t.id]).length;
   const progressPercentage = modulesList.length > 0 ? Math.round((completedCount / modulesList.length) * 100) : 0;
+  const totalQuestions = modulesList.reduce((sum, m) => sum + (m.questionCount || 16), 0);
 
-  const handleAskChatbot = (promptText) => {
+  const handleAskChatbot = (promptText, targetSubject) => {
     window.dispatchEvent(
       new CustomEvent('prep-ai-open-chat', {
-        detail: { prompt: promptText, subject: id || 'os', autoSend: true }
+        detail: { prompt: promptText, subject: targetSubject || subjectId, autoSend: true }
       })
     );
   };
 
   // Filter modules by track & search query
+  const activeTrackDef = subjectTracks.find(t => t.key === activeTrackFilter);
   const filteredModules = modulesList.filter((m, idx) => {
     const order = m.sortOrder || idx + 1;
     if (activeTrackFilter === 'weak') {
       if (!currentSubjectWeakIds.includes(m.id)) return false;
-    } else if (activeTrackFilter === 'arch' && (order < 1 || order > 6)) return false;
-    else if (activeTrackFilter === 'sync' && (order < 7 || order > 13)) return false;
-    else if (activeTrackFilter === 'memory' && (order < 14 || order > 20)) return false;
+    } else if (activeTrackDef && (order < activeTrackDef.startOrder || order > activeTrackDef.endOrder)) {
+      return false;
+    }
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -118,7 +127,7 @@ const StudyPlanPage = () => {
       {/* Top Breadcrumb & Target Company */}
       <div className="flex items-center justify-between">
         <Link 
-          to={`/subject/${id}`} 
+          to={`/subject/${subjectId}`} 
           className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back to {subject.name}
@@ -137,11 +146,11 @@ const StudyPlanPage = () => {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200/50 dark:border-emerald-800/50 flex items-center gap-1">
-                <Sparkles className="w-3 h-3" /> 20 Curated Modules
+                <Sparkles className="w-3 h-3" /> {modulesList.length} Curated Modules
               </span>
               <span className="text-zinc-300 dark:text-zinc-700">·</span>
               <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                320 FAANG & GATE Questions
+                {totalQuestions} Interview Questions
               </span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -153,7 +162,7 @@ const StudyPlanPage = () => {
           </div>
 
           <div className="flex flex-col gap-2 min-w-[150px]">
-            <Link to={`/subject/${id}/assessment`}>
+            <Link to={`/subject/${subjectId}/assessment`}>
               <Button variant="outline" size="sm" className="w-full text-xs">
                 Take Full Diagnostic
               </Button>
@@ -209,36 +218,19 @@ const StudyPlanPage = () => {
             </button>
           )}
 
-          <button
-            onClick={() => handleFilterChange('arch')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-              activeTrackFilter === 'arch'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-            }`}
-          >
-            1. Architecture (1-6)
-          </button>
-          <button
-            onClick={() => handleFilterChange('sync')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-              activeTrackFilter === 'sync'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-            }`}
-          >
-            2. Scheduling (7-13)
-          </button>
-          <button
-            onClick={() => handleFilterChange('memory')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-              activeTrackFilter === 'memory'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-            }`}
-          >
-            3. Memory (14-20)
-          </button>
+          {subjectTracks.map((track) => (
+            <button
+              key={track.key}
+              onClick={() => handleFilterChange(track.key)}
+              className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                activeTrackFilter === track.key
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              {track.tabLabel}
+            </button>
+          ))}
         </div>
 
         <div className="relative min-w-[220px]">
@@ -280,12 +272,12 @@ const StudyPlanPage = () => {
                 size="sm" 
                 onClick={() => {
                   const formattedWeakList = currentSubjectWeakIds.map(wId => {
-                    const found = osModules.find(m => m.id === wId);
+                    const found = modulesList.find(m => m.id === wId) || fallbackModules.find(m => m.id === wId);
                     return found ? `${found.title} (${wId})` : wId;
                   }).join(', ');
                   handleAskChatbot(
-                    `I am currently studying my diagnosed weak areas in Operating Systems (${formattedWeakList}). Please provide a clear, step-by-step revision strategy, explain the foundational conceptual principles, and outline the key interview questions I must practice.`,
-                    id || 'os'
+                    `I am currently studying my diagnosed weak areas in ${subject.name} (${formattedWeakList}). Please provide a clear, step-by-step revision strategy, explain the foundational conceptual principles, and outline the key interview questions I must practice.`,
+                    subjectId
                   );
                 }}
                 className="bg-amber-600 hover:bg-amber-700 text-white border-none text-xs gap-1.5 shadow-2xs cursor-pointer"
@@ -299,7 +291,7 @@ const StudyPlanPage = () => {
                 onClick={() => handleFilterChange('all')}
                 className="text-xs border-amber-300 dark:border-amber-800 hover:bg-amber-100/50 dark:hover:bg-amber-950/40"
               >
-                Show All 20 Modules
+                Show All {modulesList.length} Modules
               </Button>
             </div>
           </div>
@@ -373,7 +365,7 @@ const StudyPlanPage = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      toggleTopic(topic.id);
+                      toggleTopic(topic.id, subjectId);
                       apiService.toggleTopic(topic.id).catch(() => {});
                     }}
                     className="mt-0.5 sm:mt-0 flex-shrink-0 text-zinc-300 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400 transition-colors focus:outline-hidden"
@@ -435,7 +427,7 @@ const StudyPlanPage = () => {
                   <button
                     onClick={() => handleAskChatbot(
                       `Explain ${topic.title} with a simple real-world analogy, the top 2 architectural trade-offs, and common interview questions.`,
-                      id || 'os'
+                      subjectId
                     )}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-transparent hover:border-emerald-200 dark:hover:border-emerald-800 transition-colors cursor-pointer"
                     title="Ask AI Tutor to explain this module"
@@ -445,7 +437,7 @@ const StudyPlanPage = () => {
                   </button>
 
                   {/* Direct Test Topic Button */}
-                  <Link to={`/subject/${id || 'os'}/topic/${topic.id}/assessment`}>
+                  <Link to={`/subject/${subjectId}/topic/${topic.id}/assessment`}>
                     <Button 
                       size="sm" 
                       variant={isCompleted ? 'outline' : 'primary'} 
@@ -453,7 +445,7 @@ const StudyPlanPage = () => {
                     >
                       <GraduationCap className="w-3.5 h-3.5" />
                       <span>{isCompleted ? 'Retake Quiz' : isWeak ? 'Retest Weak Area' : 'Take Quiz'}</span>
-                      <span className="text-[10px] font-mono opacity-80">(16 Qs)</span>
+                      <span className="text-[10px] font-mono opacity-80">({topic.questionCount || 16} Qs)</span>
                     </Button>
                   </Link>
                 </div>
@@ -470,7 +462,7 @@ const StudyPlanPage = () => {
         onClose={() => setSelectedTopicId(null)}
         isCompleted={Boolean(completedTopics[selectedTopicId])}
         onToggleComplete={(tId) => {
-          toggleTopic(tId);
+          toggleTopic(tId, subjectId);
           apiService.toggleTopic(tId).catch(() => {});
         }}
         onAskChatbot={handleAskChatbot}

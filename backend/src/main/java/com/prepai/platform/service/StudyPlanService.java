@@ -68,6 +68,7 @@ public class StudyPlanService {
             dto.setQuestionCount((int) questionRepository.countByTopicId(t.getId()));
             dto.setDurationMinutes(t.getDurationMinutes());
             dto.setSortOrder(t.getSortOrder());
+            dto.setSourceId(t.getSourceId());
             dto.setCompleted(completedTopicIds.contains(t.getId()));
 
             // Highlight topics matching student's active level tier or beginner tier if beginner

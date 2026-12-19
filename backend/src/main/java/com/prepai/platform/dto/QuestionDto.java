@@ -14,6 +14,7 @@ public class QuestionDto {
     private String questionText;
     private List<String> options;
     private String sourceCitation;
+    private String sourceId;
     private Integer correctIndex; // included during review or practice mode
     private String explanation;   // included during review or practice mode
 
@@ -29,6 +30,7 @@ public class QuestionDto {
         dto.setQuestionText(q.getQuestionText());
         dto.setOptions(Arrays.asList(q.getOptionA(), q.getOptionB(), q.getOptionC(), q.getOptionD()));
         dto.setSourceCitation(q.getSourceCitation());
+        dto.setSourceId(q.getSourceId());
         if (includeAnswers) {
             dto.setCorrectIndex(q.getCorrectIndex());
             dto.setExplanation(q.getExplanation());
@@ -98,6 +100,14 @@ public class QuestionDto {
 
     public void setSourceCitation(String sourceCitation) {
         this.sourceCitation = sourceCitation;
+    }
+
+    public String getSourceId() {
+        return sourceId;
+    }
+
+    public void setSourceId(String sourceId) {
+        this.sourceId = sourceId;
     }
 
     public Integer getCorrectIndex() {

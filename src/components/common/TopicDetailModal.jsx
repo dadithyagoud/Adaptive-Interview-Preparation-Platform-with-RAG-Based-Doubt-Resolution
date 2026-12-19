@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, CheckCircle2, Circle, MessageSquare, Clock, GraduationCap } from 'lucide-react';
 import { topicContent } from '../../mockData/topicContent';
-import { osModules } from '../../mockData/osCurriculum';
+import { findModuleById, getSubjectById, inferSubjectFromTopicId } from '../../mockData/curriculumRegistry';
 import { Button } from './Button';
 
 export const TopicDetailModal = ({ topicId, isOpen, onClose, isCompleted, onToggleComplete, onAskChatbot }) => {
@@ -11,19 +11,23 @@ export const TopicDetailModal = ({ topicId, isOpen, onClose, isCompleted, onTogg
 
   if (!isOpen || !topicId) return null;
 
-  const modData = osModules.find(m => m.id === topicId);
+  const found = findModuleById(topicId);
+  const modData = found?.module;
+  const resolvedSubjectId = found?.subjectId || inferSubjectFromTopicId(topicId);
+  const resolvedSubject = found?.subject || getSubjectById(resolvedSubjectId);
+
   const content = topicContent[topicId] || (modData ? {
     title: modData.title,
-    subject: 'Operating Systems',
-    duration: '15 min read',
+    subject: resolvedSubject?.name || 'Core CS Subject',
+    duration: `${modData.durationMinutes || 15} min read`,
     overview: modData.overview,
     diagram: modData.diagram,
     coreConcepts: (modData.keyPoints || []).map((kp, idx) => ({ name: `Key Takeaway ${idx + 1}`, desc: kp })),
     interviewQuestions: [],
-    quickPrompt: `Explain ${modData.title} in Operating Systems with real job interview scenarios, edge cases, and architectural trade-offs.`
+    quickPrompt: `Explain ${modData.title} in ${resolvedSubject?.name || 'Computer Science'} with real job interview scenarios, edge cases, and architectural trade-offs.`
   } : {
     title: 'Topic Overview',
-    subject: 'Core CS Subject',
+    subject: resolvedSubject?.name || 'Core CS Subject',
     duration: '10 min read',
     overview: 'Curated technical interview notes for this module are actively being compiled. Please use the AI Assistant below to ask specific conceptual questions about this topic.',
     coreConcepts: [],
@@ -37,14 +41,14 @@ export const TopicDetailModal = ({ topicId, isOpen, onClose, isCompleted, onTogg
 
   const handleAsk = () => {
     if (onAskChatbot && content.quickPrompt) {
-      onAskChatbot(content.quickPrompt);
+      onAskChatbot(content.quickPrompt, resolvedSubjectId);
       onClose();
     }
   };
 
   const handleStartTopicTest = () => {
     onClose();
-    navigate(`/subject/os/topic/${topicId}/assessment`);
+    navigate(`/subject/${resolvedSubjectId}/topic/${topicId}/assessment`);
   };
 
   return (
@@ -70,7 +74,7 @@ export const TopicDetailModal = ({ topicId, isOpen, onClose, isCompleted, onTogg
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => onToggleComplete(topicId)}
+              onClick={() => onToggleComplete(topicId, resolvedSubjectId)}
               className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors ${
                 isCompleted
                   ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700'

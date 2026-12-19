@@ -1,22 +1,29 @@
 import { useParams, Link } from 'react-router-dom';
-import { subjects } from '../mockData/subjects';
-import { studyPlans } from '../mockData/studyPlans';
-import { osModules } from '../mockData/osCurriculum';
+import {
+  getLiveSubjects,
+  getSubjectById,
+  getSubjectModules,
+  getSubjectQuestionCount,
+  getSubjectTracks,
+  isSubjectLive
+} from '../mockData/curriculumRegistry';
 import { useProgress } from '../context/ProgressContext';
 import { Button } from '../components/common/Button';
-import { ArrowLeft, ArrowRight, CheckCircle2, GraduationCap, Sparkles, BookOpen, Layers, Clock, Target, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, GraduationCap, Sparkles, BookOpen, Layers, Clock, Target } from 'lucide-react';
 
 const SubjectPage = () => {
   const { id } = useParams();
+  const subjectId = (id || 'os').toLowerCase();
   const { levels, getSubjectEmphasis, companyDetails, weakTopicIds } = useProgress();
-  const currentSubjectWeakIds = (weakTopicIds && weakTopicIds[id || 'os']) || [];
-  const subject = subjects.find(s => s.id === id) || { id: 'os', name: 'Operating Systems', description: 'Core system software, process scheduling, synchronization, memory management, and file systems.' };
-  
-  const currentLevel = levels[id];
-  const emphasis = getSubjectEmphasis(id);
-  const subjectPlan = studyPlans[id] || {};
+  const currentSubjectWeakIds = (weakTopicIds && weakTopicIds[subjectId]) || [];
+  const subject = getSubjectById(subjectId);
+  const liveSubjects = getLiveSubjects();
+  const primaryLiveSubject = liveSubjects[0] || { id: 'os', name: 'Operating Systems' };
 
-  if (id && id !== 'os') {
+  const currentLevel = levels[subjectId];
+  const emphasis = getSubjectEmphasis(subjectId);
+
+  if (!isSubjectLive(subjectId)) {
     return (
       <div className="max-w-md mx-auto text-center py-20 space-y-4 animate-in fade-in duration-150">
         <div className="w-12 h-12 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-400 flex items-center justify-center mx-auto">
@@ -27,12 +34,12 @@ const SubjectPage = () => {
             {subject?.name || 'Subject'} - Coming Soon
           </h2>
           <p className="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
-            This domain is currently under active curation by the PrepAI technical team. Operating Systems is fully live with 20 modules and 320 interview questions.
+            This domain is currently under active curation by the PrepAI technical team. {liveSubjects.map(s => s.name).join(', ')} {liveSubjects.length === 1 ? 'is' : 'are'} currently live.
           </p>
         </div>
         <div className="pt-2 flex items-center justify-center gap-2">
-          <Link to="/subject/os">
-            <Button size="sm">Go to Operating Systems</Button>
+          <Link to={`/subject/${primaryLiveSubject.id}`}>
+            <Button size="sm">Go to {primaryLiveSubject.name}</Button>
           </Link>
           <Link to="/dashboard">
             <Button variant="outline" size="sm">Dashboard</Button>
@@ -42,24 +49,9 @@ const SubjectPage = () => {
     );
   }
 
-  // Categorize 20 OS modules into 3 tracks
-  const osTracks = [
-    {
-      tier: 'Architecture & Processes',
-      badge: 'Modules 01 - 06',
-      modules: osModules.slice(0, 6)
-    },
-    {
-      tier: 'Scheduling & Concurrency',
-      badge: 'Modules 07 - 13',
-      modules: osModules.slice(6, 13)
-    },
-    {
-      tier: 'Memory & Storage Systems',
-      badge: 'Modules 14 - 20',
-      modules: osModules.slice(13, 20)
-    }
-  ];
+  const subjectModules = getSubjectModules(subjectId);
+  const questionCount = getSubjectQuestionCount(subjectId);
+  const subjectTracks = getSubjectTracks(subjectId, subjectModules);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12 animate-in fade-in duration-150">
@@ -87,7 +79,7 @@ const SubjectPage = () => {
               </span>
               <span className="text-zinc-300 dark:text-zinc-700">·</span>
               <span className="text-[11px] font-mono text-zinc-500">
-                20 Curated Modules • 320 Authentic Questions
+                {subjectModules.length} Curated Modules • {questionCount} Interview Questions
               </span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -115,16 +107,16 @@ const SubjectPage = () => {
         </div>
 
         <div className="flex flex-wrap gap-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800/80">
-          <Link to={`/subject/${id}/plan`}>
+          <Link to={`/subject/${subjectId}/plan`}>
             <Button size="sm" className="gap-1.5 w-full sm:w-auto">
               <Layers className="w-3.5 h-3.5" />
-              <span>Explore 20-Module Roadmap</span>
+              <span>Explore {subjectModules.length}-Module Roadmap</span>
               <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
             </Button>
           </Link>
 
           {currentSubjectWeakIds.length > 0 && (
-            <Link to={`/subject/${id}/plan?filter=weak`}>
+            <Link to={`/subject/${subjectId}/plan?filter=weak`}>
               <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white border-none shadow-sm gap-1.5 w-full sm:w-auto">
                 <Target className="w-3.5 h-3.5" />
                 <span>Study Only Weak Modules ({currentSubjectWeakIds.length})</span>
@@ -133,7 +125,7 @@ const SubjectPage = () => {
             </Link>
           )}
 
-          <Link to={`/subject/${id}/assessment`}>
+          <Link to={`/subject/${subjectId}/assessment`}>
             <Button variant="outline" size="sm" className="gap-1.5 w-full sm:w-auto">
               <GraduationCap className="w-3.5 h-3.5" />
               <span>{currentLevel ? 'Retake Full Diagnostic' : 'Start Full Diagnostic'}</span>
@@ -164,7 +156,7 @@ const SubjectPage = () => {
                 </p>
               </div>
             </div>
-            <Link to={`/subject/${id}/plan?filter=weak`} className="flex-shrink-0">
+            <Link to={`/subject/${subjectId}/plan?filter=weak`} className="flex-shrink-0">
               <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white border-none shadow-sm gap-1.5 w-full sm:w-auto">
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Go to Weak Modules Track</span>
@@ -182,95 +174,55 @@ const SubjectPage = () => {
             <BookOpen className="w-3.5 h-3.5 text-zinc-400" />
             <span>Curriculum Tracks & Topics</span>
           </h2>
-          <Link to={`/subject/${id}/plan`} className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 font-medium">
+          <Link to={`/subject/${subjectId}/plan`} className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 font-medium">
             <span>View All in Study Plan</span>
             <ArrowRight className="w-3 h-3" />
           </Link>
         </div>
 
-        {id === 'os' ? (
-          <div className="grid md:grid-cols-3 gap-3">
-            {osTracks.map((track, trackIdx) => (
-              <div 
-                key={trackIdx}
-                className="rounded-xl p-4 border bg-white dark:bg-zinc-900/50 border-zinc-200/80 dark:border-zinc-800/80 space-y-3 flex flex-col justify-between"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100">
-                      {track.tier}
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border border-zinc-200/60 dark:border-zinc-700/60">
-                      {track.badge}
-                    </span>
-                  </div>
-
-                  <ul className="space-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-                    {track.modules.map((m) => (
-                      <li key={m.id}>
-                        <Link 
-                          to={`/subject/os/topic/${m.id}/assessment`}
-                          className="group flex items-center justify-between gap-1.5 py-1 px-1.5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                        >
-                          <span className="truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 font-medium">
-                            {m.title}
-                          </span>
-                          <span className="text-[10px] font-mono text-zinc-400 flex-shrink-0 group-hover:text-zinc-700 dark:group-hover:text-zinc-200">
-                            Quiz (16 Qs) →
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    {track.modules.length} topics • {track.modules.length * 16} interview questions
+        <div className="grid md:grid-cols-3 gap-3">
+          {subjectTracks.map((track, trackIdx) => (
+            <div 
+              key={track.key || trackIdx}
+              className="rounded-xl p-4 border bg-white dark:bg-zinc-900/50 border-zinc-200/80 dark:border-zinc-800/80 space-y-3 flex flex-col justify-between"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100">
+                    {track.tier}
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border border-zinc-200/60 dark:border-zinc-700/60">
+                    {track.badge}
                   </span>
                 </div>
+
+                <ul className="space-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  {track.modules.map((m) => (
+                    <li key={m.id}>
+                      <Link 
+                        to={`/subject/${subjectId}/topic/${m.id}/assessment`}
+                        className="group flex items-center justify-between gap-1.5 py-1 px-1.5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                      >
+                        <span className="truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 font-medium">
+                          {m.title}
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400 flex-shrink-0 group-hover:text-zinc-700 dark:group-hover:text-zinc-200">
+                          Quiz (16 Qs) →
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid md:grid-cols-3 gap-3">
-            {['beginner', 'intermediate', 'advanced'].map((lvlTier) => {
-              const modules = subjectPlan[lvlTier] || [];
-              const isCurrent = currentLevel === lvlTier;
 
-              return (
-                <div 
-                  key={lvlTier}
-                  className={`rounded-xl p-4 border transition-all space-y-2.5 ${
-                    isCurrent
-                      ? 'bg-zinc-50 dark:bg-zinc-900 border-zinc-900 dark:border-zinc-100 shadow-2xs'
-                      : 'bg-white dark:bg-zinc-900/50 border-zinc-200/80 dark:border-zinc-800/80'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-xs capitalize text-zinc-900 dark:text-zinc-100">
-                      {lvlTier} Track
-                    </span>
-                    {isCurrent && (
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
-                        Assigned
-                      </span>
-                    )}
-                  </div>
-
-                  <ul className="space-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    {modules.map((m, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <span className="text-zinc-400">·</span>
-                        <span className="truncate">{m.title}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
+                <span className="text-[10px] font-mono text-zinc-400">
+                  {track.modules.length} topics • {track.modules.length * 16} interview questions
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -2,28 +2,49 @@ import { Link } from 'react-router-dom';
 import { useProgress } from '../context/ProgressContext';
 import { useAuth } from '../context/AuthContext';
 import { subjects } from '../mockData/subjects';
+import {
+  getAllLiveModules,
+  getLiveSubjects,
+  getSubjectModuleCount,
+  getSubjectQuestionCount,
+  getTotalLiveModulesCount,
+  getTotalLiveQuestionsCount,
+  isSubjectLive
+} from '../mockData/curriculumRegistry';
 import { Button } from '../components/common/Button';
-import { ArrowRight, ChevronRight, BookOpen, Target, CheckCircle2, Sparkles, Clock, Lock, Zap } from 'lucide-react';
+import { ArrowRight, ChevronRight, Target, CheckCircle2, Clock, Lock, Zap } from 'lucide-react';
 
 const DashboardPage = () => {
-  const { 
-    levels, 
+  const {
+    levels,
     completedTopics,
-    companyDetails, 
-    getSubjectEmphasis, 
-    overallReadiness 
+    companyDetails,
+    getSubjectEmphasis,
+    overallReadiness
   } = useProgress();
   const { user } = useAuth();
 
-  const completedCount = Object.keys(completedTopics || {}).length;
+  const liveSubjects = getLiveSubjects();
+  const allLiveModules = getAllLiveModules();
+  const totalModules = getTotalLiveModulesCount();
+  const totalQuestions = getTotalLiveQuestionsCount();
+  const completedCount = allLiveModules.filter(m => completedTopics?.[m.id]).length;
+  const comingSoonCount = subjects.length - liveSubjects.length;
 
-  // Active track recommendations
-  const osSubject = subjects.find(s => s.id === 'os') || subjects[0];
-  const osLevel = levels['os'];
-  const recommendedSubject = osSubject;
-  const recommendationReason = osLevel 
-    ? `Continue your ${osLevel} track across the 20 curated Operating Systems modules.`
-    : `Operating Systems is live with 20 curated modules and 320 authentic interview questions. Explore topics or take a diagnostic.`;
+  // Pick the highest-priority live subject for the active track recommendation
+  const recommendedSubject = [...liveSubjects].sort((a, b) => {
+    const rank = { High: 0, Medium: 1, Low: 2 };
+    const eDiff = (rank[getSubjectEmphasis(a.id)] ?? 1) - (rank[getSubjectEmphasis(b.id)] ?? 1);
+    if (eDiff !== 0) return eDiff;
+    return (levels[a.id] ? 1 : 0) - (levels[b.id] ? 1 : 0);
+  })[0] || subjects[0];
+
+  const recModuleCount = getSubjectModuleCount(recommendedSubject.id);
+  const recQuestionCount = getSubjectQuestionCount(recommendedSubject.id);
+  const recLevel = levels[recommendedSubject.id];
+  const recommendationReason = recLevel
+    ? `Continue your ${recLevel} track across the ${recModuleCount} curated ${recommendedSubject.name} modules.`
+    : `${recommendedSubject.name} is live with ${recModuleCount} curated modules and ${recQuestionCount} interview questions. Explore topics or take a diagnostic.`;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-10 animate-in fade-in duration-150">
@@ -40,7 +61,7 @@ const DashboardPage = () => {
 
         <div className="flex items-center gap-2.5">
           <Link 
-            to={`/subject/os/assessment?mode=company&company=${companyDetails?.id || 'product'}`}
+            to={`/subject/${recommendedSubject.id}/assessment?mode=company&company=${companyDetails?.id || 'product'}`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium hover:opacity-90 transition-all shadow-2xs"
           >
             <Zap className="w-3.5 h-3.5 text-amber-400 dark:text-amber-500" />
@@ -80,10 +101,10 @@ const DashboardPage = () => {
             Modules Mastered
           </span>
           <div className="text-xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-            {completedCount} <span className="text-xs font-normal text-zinc-400">/ 20</span>
+            {completedCount} <span className="text-xs font-normal text-zinc-400">/ {totalModules}</span>
           </div>
           <span className="text-[10px] text-zinc-400 block truncate">
-            {completedCount === 20 ? 'All mastered' : `${20 - completedCount} remaining`}
+            {totalModules > 0 && completedCount === totalModules ? 'All mastered' : `${Math.max(0, totalModules - completedCount)} remaining`}
           </span>
         </div>
 
@@ -92,10 +113,10 @@ const DashboardPage = () => {
             Question Bank
           </span>
           <div className="text-xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-            320 <span className="text-xs font-normal text-zinc-400">Qs</span>
+            {totalQuestions} <span className="text-xs font-normal text-zinc-400">Qs</span>
           </div>
           <span className="text-[10px] text-zinc-400 block truncate">
-            FAANG & GATE verified
+            Interview & textbook verified
           </span>
         </div>
 
@@ -120,7 +141,7 @@ const DashboardPage = () => {
             <span>Active Curriculum Focus</span>
           </div>
           <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            Operating Systems (20 Modular Topics)
+            {recommendedSubject.name} ({recModuleCount} Modular Topics)
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
             {recommendationReason}
@@ -128,9 +149,9 @@ const DashboardPage = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0">
-          <Link to="/subject/os/plan">
+          <Link to={`/subject/${recommendedSubject.id}/plan`}>
             <Button size="sm">
-              <span>Explore 20 Modules</span>
+              <span>Explore {recModuleCount} Modules</span>
               <ArrowRight className="w-3.5 h-3.5 ml-1" />
             </Button>
           </Link>
@@ -144,15 +165,15 @@ const DashboardPage = () => {
             Subject Tracks
           </h2>
           <span className="text-[11px] text-zinc-400 font-mono">
-            1 Live • 3 Coming Soon
+            {comingSoonCount > 0 ? `${liveSubjects.length} Live • ${comingSoonCount} Coming Soon` : `${liveSubjects.length} Live Subjects`}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {subjects.map((subject) => {
-            const isLive = subject.id === 'os';
+            const isLive = isSubjectLive(subject.id);
+            const subjModCount = getSubjectModuleCount(subject.id);
             const level = levels[subject.id];
-            const emphasis = getSubjectEmphasis(subject.id);
 
             if (isLive) {
               return (
@@ -167,7 +188,7 @@ const DashboardPage = () => {
                       </span>
 
                       <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                        Live (20 Mods)
+                        Live ({subjModCount} Mods)
                       </span>
                     </div>
 

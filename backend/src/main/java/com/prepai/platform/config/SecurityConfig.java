@@ -40,6 +40,7 @@ public class SecurityConfig {
                         // Public endpoints for authentication, subject exploration, demo diagnostic test, and AI doubt resolution
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/subjects/**").permitAll()
+                        .requestMatchers("/api/sources/**").permitAll()
                         .requestMatchers("/api/assessments/**").permitAll()
                         .requestMatchers("/api/study-plans/**").permitAll()
                         .requestMatchers("/api/chat/**").permitAll()
